@@ -1,51 +1,113 @@
-# Serenity Hospital Management System
+# Serenity Hospital
 
-Aplikasi desktop VB.NET Windows Forms (.NET 10) untuk alur pendaftaran, check-in, antrean, rekam medis, farmasi, kasir, dan laporan. Backend menggunakan Supabase PostgreSQL/PostgREST.
+## Gambaran singkat
 
-## Isi repository
+Serenity Hospital adalah aplikasi manajemen rumah sakit yang membantu setiap unit bekerja dalam satu alur pelayanan. Data pasien cukup dimasukkan satu kali, lalu dapat diteruskan dari loket ke antrean, dokter, farmasi, hingga kasir.
 
-- `SingleFlowHospital.slnx` dan `SingleFlowHospital/SingleFlowHospital.vbproj` — solution dan project.
-- `SingleFlowHospital/` — source code serta aset logo.
-- `Database/schema_dan_seed.sql` — skema, RLS, RPC, dan data referensi contoh. Tidak berisi data pasien atau kredensial tetap.
-- `Docs/` — panduan instalasi, operasional, dan arsitektur database.
+Aplikasi ini ditujukan untuk rumah sakit atau klinik yang ingin mengurangi pencatatan berulang, memperjelas status pelayanan pasien, dan menjaga agar setiap unit melihat informasi yang sesuai dengan tanggung jawabnya.
 
-## Persyaratan
+## Masalah yang dibantu diselesaikan
 
-- Windows dengan .NET 10 SDK atau Visual Studio + workload .NET Desktop Development.
-- Proyek Supabase tersendiri dan akses ke SQL Editor.
-- Project URL dan **publishable key** (`sb_publishable_...`). Jangan gunakan secret key atau `service_role` key di aplikasi desktop.
+- Data pasien tidak perlu diketik ulang di setiap unit.
+- Petugas dapat melihat antrean dan status pelayanan secara terpusat.
+- Dokter dapat mengisi rekam medis dan resep secara digital.
+- Farmasi dapat memproses resep sekaligus memantau stok obat.
+- Kasir dapat melihat tagihan berdasarkan layanan yang benar-benar diberikan.
+- Pengelola dapat memantau ringkasan operasional dan laporan.
 
-## Setup
+## Alur pelayanan pasien
 
-1. Di proyek Supabase **baru/kosong**, jalankan seluruh isi `Database/schema_dan_seed.sql` sekali di SQL Editor. Skrip ini menghapus dan membuat ulang objek aplikasi yang namanya sama; **jangan jalankan ulang pada database berisi data tanpa backup**.
-2. Hasil query terakhir menampilkan username dan password acak untuk `admin`, `dokter`, `apoteker`, dan `kasir`. Salin segera ke password manager tim; jangan commit, simpan di tiket publik, atau bagikan lewat chat terbuka. Password hanya disimpan sebagai hash bcrypt di database.
-3. Tetapkan konfigurasi pada environment komputer yang menjalankan aplikasi. Contoh PowerShell untuk sesi terminal saat ini (ganti nilainya secara lokal):
+```text
+Pendaftaran → Check-in → Antrean → Pemeriksaan dokter → Farmasi/Kasir → Selesai
+```
 
-   ```powershell
-   $env:SFH_SUPABASE_URL = 'https://PROJECT_REF.supabase.co'
-   $env:SFH_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_YOUR_KEY'
-   ```
+1. Petugas loket mendaftarkan pasien dan memilih jadwal dokter.
+2. Pasien melakukan check-in menggunakan kode registrasi atau QR.
+3. Sistem mengelola antrean sesuai poli dan dokter.
+4. Dokter mengisi pemeriksaan, diagnosis, tindakan, dan resep.
+5. Farmasi memproses resep serta memperbarui stok obat.
+6. Kasir memproses pembayaran dan mencetak bukti layanan.
+7. Aktivitas penting tercatat untuk membantu audit dan pelaporan.
 
-   Untuk Visual Studio, tetapkan environment variable pada akun Windows yang menjalankan IDE, lalu buka ulang Visual Studio. Jangan menulis nilai asli ke `AppConfig.vb` atau file yang di-commit.
-4. Jalankan `dotnet restore SingleFlowHospital.slnx`, lalu `dotnet build SingleFlowHospital.slnx` dan `dotnet run --project SingleFlowHospital/SingleFlowHospital.vbproj` dari terminal yang memiliki environment variable tersebut.
-5. Login menggunakan username dan password yang dikeluarkan SQL Editor. Tidak ada tombol login demo/cepat.
+## Siapa yang menggunakan?
 
-Jika database sudah terpasang dari versi sebelumnya, **jangan jalankan ulang skrip skema untuk sekadar mengubah password**. Administrator dapat mengganti password akun melalui menu Master Data > Pengguna. Password awal versi lama yang diketahui umum harus segera diganti.
+| Peran | Fokus pekerjaan |
+|---|---|
+| Admin / Loket | Pendaftaran, check-in, antrean, master data, dan laporan |
+| Dokter / Poli | Antrean poli, pemeriksaan, rekam medis, tindakan, dan resep |
+| Apoteker | Antrean resep, penyerahan obat, dan stok |
+| Kasir | Tagihan, pembayaran, dan laporan keuangan |
 
-## Hak akses
+Setiap pengguna masuk dengan username dan password. Menu yang ditampilkan mengikuti perannya, sedangkan database juga memeriksa hak akses pada setiap operasi penting.
 
-| Username awal | Peran | Menu utama |
-|---|---|---|
-| `admin` | Admin / Loket | Pendaftaran, Check-In, Antrean, RME, Farmasi, Kasir, Master Data, Laporan |
-| `dokter` | Dokter / Poli | Antrean, RME |
-| `apoteker` | Apoteker | Farmasi |
-| `kasir` | Kasir | Kasir, Laporan |
+## Nilai utama untuk organisasi
 
-Dashboard dan layar panggilan tersedia untuk semua peran. Menu dibatasi di UI; operasi yang mengubah data juga divalidasi oleh RLS/RPC di database. Username tambahan dapat dibuat administrator melalui Master Data.
+- **Satu sumber data:** informasi pelayanan tersambung antarunit.
+- **Alur lebih jelas:** status pasien dan antrean dapat dipantau.
+- **Lebih sedikit kesalahan input:** data yang sama tidak berulang kali ditulis.
+- **Kontrol akses:** pengguna hanya mengakses menu dan proses sesuai perannya.
+- **Siap dikembangkan:** struktur aplikasi memisahkan antarmuka, layanan, model data, dan database.
+
+## Tentang versi ini
+
+Versi ini adalah aplikasi desktop Windows berbasis VB.NET Windows Forms dengan backend Supabase PostgreSQL. Aplikasi menggunakan logo Serenity Hospital dan antarmuka yang dioptimalkan untuk penggunaan di komputer operasional rumah sakit.
+
+> Catatan: data pada skrip SQL ditujukan untuk demonstrasi dan pengujian. Untuk penggunaan nyata, organisasi harus menyiapkan kebijakan keamanan, backup, audit, perlindungan data kesehatan, serta integrasi resmi yang diperlukan.
+
+## Cara menjalankan
+
+### Kebutuhan
+
+- Windows dengan .NET 10 SDK, atau Visual Studio dengan workload **.NET Desktop Development**.
+- Proyek Supabase baru atau database khusus pengujian.
+- Project URL dan **publishable key** Supabase (`sb_publishable_...`). Jangan gunakan secret key atau `service_role` key pada aplikasi desktop.
+
+### Setup database
+
+1. Buka Supabase SQL Editor pada proyek baru/kosong.
+2. Jalankan seluruh isi `Database/schema_dan_seed.sql` satu kali.
+3. Skrip akan membuat tabel, fungsi, aturan akses, dan akun awal dengan password acak.
+4. Simpan password yang ditampilkan pada hasil query terakhir di password manager. Password tersebut tidak boleh di-commit atau dibagikan di tempat publik.
+
+Skrip bersifat destruktif terhadap objek aplikasi dengan nama yang sama. Jangan menjalankannya pada database berisi data tanpa backup dan persetujuan administrator database.
+
+### Konfigurasi aplikasi
+
+Simpan konfigurasi Supabase sebagai environment variable pada komputer pengguna aplikasi. Contoh untuk sesi PowerShell saat ini:
+
+```powershell
+$env:SFH_SUPABASE_URL = 'https://PROJECT_REF.supabase.co'
+$env:SFH_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_YOUR_KEY'
+```
+
+Jangan menulis nilai asli ke [AppConfig.vb](SingleFlowHospital/AppConfig.vb) atau file yang di-commit. Untuk konfigurasi Visual Studio, tetapkan environment variable pada akun Windows lalu buka ulang Visual Studio.
+
+### Build dan jalankan
+
+```powershell
+dotnet restore SingleFlowHospital.slnx
+dotnet build SingleFlowHospital.slnx
+dotnet run --project SingleFlowHospital/SingleFlowHospital.vbproj
+```
+
+Login menggunakan akun dan password yang dibuat oleh skrip SQL. Tidak tersedia tombol login demo atau login cepat.
 
 ## Keamanan dan batasan
 
-- Aplikasi memakai publishable key dan token sesi aplikasi 12 jam. Password diverifikasi oleh fungsi Supabase dengan hash bcrypt; token sesi disimpan sebagai hash di database.
-- Tidak ada Project URL, API key asli, password, atau data pasien di repository. File build, cache, log, export, dan konfigurasi lokal diabaikan Git.
-- Data referensi di SQL hanya untuk demonstrasi. Validasi BPJS pada proyek ini adalah simulasi lokal; integrasi BPJS resmi membutuhkan backend dan kredensial fasilitas kesehatan yang aman.
-- Untuk produksi, tinjau RLS, audit, retensi data, backup, pemulihan bencana, dan kewajiban perlindungan data kesehatan.
+- Password diverifikasi di Supabase menggunakan hash bcrypt.
+- Token sesi aplikasi hanya berlaku terbatas dan disimpan sebagai hash di database.
+- Repository tidak menyimpan Project URL aktif, API key asli, password, token, atau data pasien.
+- File build, cache, log, export, dan konfigurasi lokal diabaikan oleh Git.
+- Validasi BPJS pada versi ini adalah simulasi lokal; integrasi BPJS resmi membutuhkan backend, kontrak, dan kredensial fasilitas kesehatan yang aman.
+- Sebelum produksi, lakukan peninjauan RLS, audit, backup, pemulihan bencana, dan kepatuhan perlindungan data kesehatan.
+
+## Struktur proyek
+
+- [SingleFlowHospital.slnx](SingleFlowHospital.slnx) — solution.
+- [SingleFlowHospital/SingleFlowHospital.vbproj](SingleFlowHospital/SingleFlowHospital.vbproj) — project aplikasi.
+- `SingleFlowHospital/Forms/` — form dan dialog Windows Forms.
+- `SingleFlowHospital/Services/` — koneksi Supabase dan layanan bisnis.
+- `SingleFlowHospital/Models/` — model data dan hasil transaksi.
+- `SingleFlowHospital/Helpers/` — tema, validasi, format, QR, cetak, dan utilitas UI.
+- [Database/schema_dan_seed.sql](Database/schema_dan_seed.sql) — skema dan konfigurasi database.
+- `Docs/` — panduan instalasi, operasional, dan arsitektur database.
