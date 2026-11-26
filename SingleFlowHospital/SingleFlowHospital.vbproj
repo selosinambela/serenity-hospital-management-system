@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>SingleFlowHospital</RootNamespace>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <StartupObject>SingleFlowHospital.Program</StartupObject>
+    <UseWindowsForms>true</UseWindowsForms>
+    <MyType>WindowsFormsWithCustomSubMain</MyType>
+    <OptionStrict>On</OptionStrict>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionInfer>On</OptionInfer>
+    <LangVersion>latest</LangVersion>
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <AssemblyName>SingleFlowHospital</AssemblyName>
+    <ApplicationIcon>Assets\HospitalLogo.ico</ApplicationIcon>
+    <NoWarn>WFO1000</NoWarn>
+    <Product>Single-Flow Hospital Management System</Product>
+    <Company>Hospital Information System</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Import Include="System" />
+    <Import Include="System.Collections.Generic" />
+    <Import Include="System.Data" />
+    <Import Include="System.Drawing" />
+    <Import Include="System.Linq" />
+    <Import Include="System.Threading" />
+    <Import Include="System.Threading.Tasks" />
+    <Import Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+    <PackageReference Include="System.Speech" Version="10.0.15" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\HospitalLogo.png" LogicalName="SingleFlowHospital.Assets.HospitalLogo.png" />
+    <EmbeddedResource Include="Assets\HospitalLogo.ico" LogicalName="SingleFlowHospital.Assets.HospitalLogo.ico" />
+  </ItemGroup>
+</Project>

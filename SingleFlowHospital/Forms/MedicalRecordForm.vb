@@ -1,0 +1,350 @@
+Option Strict On
+Option Explicit On
+Option Infer On
+
+Imports System.Linq
+Imports System.ComponentModel
+Imports System.Globalization
+Imports SingleFlowHospital.Helpers
+Imports SingleFlowHospital.Models
+Imports SingleFlowHospital.Services
+
+Namespace Forms
+    Partial Public Class MedicalRecordForm
+        Implements IWorkspaceForm
+
+        Private ReadOnly actionLines As New BindingList(Of MedicalActionLine)()
+        Private ReadOnly prescriptionLines As New BindingList(Of PrescriptionLine)()
+        Private lookupsLoaded As Boolean
+        Private loadingQueue As Boolean
+        Private loadingPatient As Boolean
+        Private selectedRegistrationId As Guid?
+        Private selectedPatientId As Guid?
+        Private selectedStatus As String = String.Empty
+
+        Public Sub New()
+            InitializeComponent()
+            dgvActions.DataSource = actionLines
+            dgvPrescription.DataSource = prescriptionLines
+            AddHandler dgvQueue.SelectionChanged, AddressOf QueueSelectionChanged
+        End Sub
+
+        Public ReadOnly Property WorkspaceTitle As String Implements IWorkspaceForm.WorkspaceTitle
+            Get
+                Return "Rekam Medis Elektronik / Poli"
+            End Get
+        End Property
+
+        Public Async Function RefreshDataAsync() As Task Implements IWorkspaceForm.RefreshDataAsync
+            If loadingQueue OrElse IsDisposed Then Return
+            Dim rowToLoad As DataRow = Nothing
+            loadingQueue = True
+            Try
+                If Not lookupsLoaded Then Await LoadLookupsAsync()
+                Dim doctorId As Guid? = Nothing
+                Dim user = ServiceHub.Session.CurrentUser
+                If user IsNot Nothing AndAlso user.Role = "DOKTER_POLI" Then doctorId = user.DoctorId
+                Dim table = Await ServiceHub.MedicalRecord.GetActiveQueueAsync(dtpDate.Value.Date, doctorId)
+                dgvQueue.DataSource = table
+                UiFactory.HideTechnicalColumns(dgvQueue)
+                If dgvQueue.Columns.Contains("queue_label") Then dgvQueue.Columns("queue_label").HeaderText = "Antrean"
+                If dgvQueue.Columns.Contains("patient_name") Then dgvQueue.Columns("patient_name").HeaderText = "Pasien"
+                If dgvQueue.Columns.Contains("flow_status") Then dgvQueue.Columns("flow_status").HeaderText = "Status"
+
+                If table.Rows.Count = 0 Then
+                    ClearPatientSelection()
+                Else
+                    Dim selectedIndex = FindRowIndex(table, "id", selectedRegistrationId)
+                    If selectedIndex < 0 Then selectedIndex = 0
+                    SelectQueueRow(selectedIndex)
+                    rowToLoad = table.Rows(selectedIndex)
+                End If
+            Finally
+                loadingQueue = False
+            End Try
+
+            If rowToLoad IsNot Nothing Then
+                Dim registrationId = FormatHelper.SafeGuid(rowToLoad, "id")
+                Dim patientId = FormatHelper.SafeGuid(rowToLoad, "patient_id")
+                If registrationId.HasValue AndAlso patientId.HasValue Then
+                    Await LoadPatientAsync(rowToLoad, registrationId.Value, patientId.Value)
+                End If
+            End If
+        End Function
+
+        Private Shared Function FindRowIndex(table As DataTable, columnName As String, targetId As Guid?) As Integer
+            If Not targetId.HasValue OrElse Not table.Columns.Contains(columnName) Then Return -1
+            For index = 0 To table.Rows.Count - 1
+                Dim id = FormatHelper.SafeGuid(table.Rows(index), columnName)
+                If id.HasValue AndAlso id.Value = targetId.Value Then Return index
+            Next
+            Return -1
+        End Function
+
+        Private Sub SelectQueueRow(rowIndex As Integer)
+            If rowIndex < 0 OrElse rowIndex >= dgvQueue.Rows.Count Then Return
+            dgvQueue.ClearSelection()
+            dgvQueue.Rows(rowIndex).Selected = True
+            For Each cell As DataGridViewCell In dgvQueue.Rows(rowIndex).Cells
+                If cell.Visible Then
+                    dgvQueue.CurrentCell = cell
+                    Exit For
+                End If
+            Next
+        End Sub
+
+        Private Async Function LoadLookupsAsync() As Task
+            Dim actions = Await ServiceHub.MasterData.GetMedicalActionsAsync(True)
+            cboAction.DataSource = actions
+            cboAction.DisplayMember = "name"
+            cboAction.ValueMember = "id"
+            Dim medicines = Await ServiceHub.MasterData.GetMedicinesAsync(True)
+            medicines.Columns.Add("display_name", GetType(String))
+            For Each row As DataRow In medicines.Rows
+                row("display_name") = FormatHelper.SafeString(row, "name") & " • stok " & FormatHelper.SafeInteger(row, "stock").ToString("N0")
+            Next
+            cboMedicine.DataSource = medicines
+            cboMedicine.DisplayMember = "display_name"
+            cboMedicine.ValueMember = "id"
+            lookupsLoaded = True
+        End Function
+
+        Private Async Sub QueueSelectionChanged(sender As Object, e As EventArgs)
+            If loadingQueue OrElse loadingPatient Then Return
+            Dim row = FormatHelper.SelectedDataRow(dgvQueue)
+            If row Is Nothing Then Return
+            Dim registrationId = FormatHelper.SafeGuid(row, "id")
+            Dim patientId = FormatHelper.SafeGuid(row, "patient_id")
+            If Not registrationId.HasValue OrElse Not patientId.HasValue Then Return
+            Await LoadPatientAsync(row, registrationId.Value, patientId.Value)
+        End Sub
+
+        Private Async Function LoadPatientAsync(queueRow As DataRow, registrationId As Guid, patientId As Guid) As Task
+            loadingPatient = True
+            Try
+                selectedRegistrationId = registrationId
+                selectedPatientId = patientId
+                selectedStatus = FormatHelper.SafeString(queueRow, "flow_status")
+                lblPatientHeader.Text = FormatHelper.SafeString(queueRow, "queue_label") & "  •  " & FormatHelper.SafeString(queueRow, "patient_name")
+                lblPatientDetail.Text = "RM " & FormatHelper.SafeString(queueRow, "medical_record_no") &
+                    "  |  NIK " & FormatHelper.SafeString(queueRow, "national_id") &
+                    "  |  " & FormatHelper.SafeString(queueRow, "clinic_name") &
+                    "  |  " & FormatHelper.StatusDisplay(selectedStatus)
+                btnStartExam.Enabled = selectedStatus = "ANTREAN_POLI"
+                btnSaveMedical.Enabled = selectedStatus = "SEDANG_DIPERIKSA"
+
+                ClearClinicalInputs()
+                Dim historyTask = ServiceHub.MedicalRecord.GetHistoryAsync(patientId)
+                Dim recordTask = ServiceHub.MedicalRecord.GetMedicalRecordAsync(registrationId)
+                Dim actionTask = ServiceHub.MedicalRecord.GetActionDetailsAsync(registrationId)
+                Dim prescriptionTask = ServiceHub.MedicalRecord.GetPrescriptionDetailsAsync(registrationId)
+                Await Task.WhenAll(historyTask, recordTask, actionTask, prescriptionTask)
+                dgvHistory.DataSource = historyTask.Result
+                UiFactory.HideTechnicalColumns(dgvHistory)
+                PopulateExistingRecord(recordTask.Result, actionTask.Result, prescriptionTask.Result)
+            Catch ex As Exception
+                UiFactory.ShowError(Me, ex)
+            Finally
+                loadingPatient = False
+            End Try
+        End Function
+
+        Private Sub PopulateExistingRecord(recordTable As DataTable, actionTable As DataTable, prescriptionTable As DataTable)
+            If recordTable.Rows.Count > 0 Then
+                Dim row = recordTable.Rows(0)
+                txtComplaint.Text = FormatHelper.SafeString(row, "main_complaint")
+                txtSystolic.Text = FormatHelper.SafeString(row, "systolic")
+                txtDiastolic.Text = FormatHelper.SafeString(row, "diastolic")
+                txtTemperature.Text = FormatHelper.SafeString(row, "temperature")
+                txtWeight.Text = FormatHelper.SafeString(row, "weight")
+                txtDiagnosis.Text = FormatHelper.SafeString(row, "diagnosis")
+                txtActionsSummary.Text = FormatHelper.SafeString(row, "actions_summary")
+                txtClinicalNotes.Text = FormatHelper.SafeString(row, "clinical_notes")
+            End If
+            actionLines.Clear()
+            For Each row As DataRow In actionTable.Rows
+                actionLines.Add(New MedicalActionLine() With {
+                    .ActionId = ValidationHelper.ToGuid(row("action_id"), "Tindakan"),
+                    .Code = FormatHelper.SafeString(row, "code"),
+                    .Name = FormatHelper.SafeString(row, "name"),
+                    .Quantity = FormatHelper.SafeInteger(row, "quantity"),
+                    .UnitPrice = FormatHelper.SafeDecimal(row, "unit_price")
+                })
+            Next
+            prescriptionLines.Clear()
+            For Each row As DataRow In prescriptionTable.Rows
+                prescriptionLines.Add(New PrescriptionLine() With {
+                    .MedicineId = ValidationHelper.ToGuid(row("medicine_id"), "Obat"),
+                    .Code = FormatHelper.SafeString(row, "code"),
+                    .Name = FormatHelper.SafeString(row, "name"),
+                    .Dosage = FormatHelper.SafeString(row, "dosage"),
+                    .Frequency = FormatHelper.SafeString(row, "frequency"),
+                    .DurationDays = FormatHelper.SafeInteger(row, "duration_days"),
+                    .Quantity = FormatHelper.SafeInteger(row, "quantity"),
+                    .UnitPrice = FormatHelper.SafeDecimal(row, "unit_price")
+                })
+            Next
+            ConfigureLineGrids()
+        End Sub
+
+        Private Sub ConfigureLineGrids()
+            UiFactory.HideTechnicalColumns(dgvActions)
+            UiFactory.HideTechnicalColumns(dgvPrescription)
+            If dgvActions.Columns.Contains("UnitPrice") Then dgvActions.Columns("UnitPrice").DefaultCellStyle.Format = "N0"
+            If dgvActions.Columns.Contains("Subtotal") Then dgvActions.Columns("Subtotal").DefaultCellStyle.Format = "N0"
+            If dgvPrescription.Columns.Contains("UnitPrice") Then dgvPrescription.Columns("UnitPrice").DefaultCellStyle.Format = "N0"
+            If dgvPrescription.Columns.Contains("Subtotal") Then dgvPrescription.Columns("Subtotal").DefaultCellStyle.Format = "N0"
+        End Sub
+
+        Private Sub ClearPatientSelection()
+            selectedRegistrationId = Nothing
+            selectedPatientId = Nothing
+            selectedStatus = String.Empty
+            lblPatientHeader.Text = "Belum ada pasien dipilih"
+            lblPatientDetail.Text = "Pilih pasien dari antrean poli."
+            dgvHistory.DataSource = Nothing
+            btnStartExam.Enabled = False
+            btnSaveMedical.Enabled = False
+            ClearClinicalInputs()
+        End Sub
+
+        Private Sub ClearClinicalInputs()
+            txtComplaint.Clear()
+            txtSystolic.Clear()
+            txtDiastolic.Clear()
+            txtTemperature.Clear()
+            txtWeight.Clear()
+            txtDiagnosis.Clear()
+            txtActionsSummary.Clear()
+            txtClinicalNotes.Clear()
+            txtPrescriptionNotes.Clear()
+            actionLines.Clear()
+            prescriptionLines.Clear()
+        End Sub
+
+        Private Async Sub btnRefresh_Click(sender As Object, e As EventArgs) Handles btnRefresh.Click, dtpDate.ValueChanged
+            Try
+                Await RefreshDataAsync()
+            Catch ex As Exception
+                UiFactory.ShowError(Me, ex)
+            End Try
+        End Sub
+
+        Private Async Sub btnStartExam_Click(sender As Object, e As EventArgs) Handles btnStartExam.Click
+            If Not selectedRegistrationId.HasValue Then Return
+            Try
+                Await ServiceHub.Queue.StartExaminationAsync(selectedRegistrationId.Value)
+                selectedStatus = "SEDANG_DIPERIKSA"
+                btnStartExam.Enabled = False
+                btnSaveMedical.Enabled = True
+                lblPatientDetail.Text &= "  •  Pemeriksaan dimulai"
+                Await RefreshDataAsync()
+            Catch ex As Exception
+                UiFactory.ShowError(Me, ex)
+            End Try
+        End Sub
+
+        Private Sub btnAddAction_Click(sender As Object, e As EventArgs) Handles btnAddAction.Click
+            Dim view = TryCast(cboAction.SelectedItem, DataRowView)
+            If view Is Nothing Then Return
+            Dim id = ValidationHelper.ToGuid(view.Row("id"), "Tindakan")
+            If actionLines.Any(Function(line) line.ActionId = id) Then
+                MessageBox.Show(Me, "Tindakan tersebut sudah ditambahkan.", "Duplikasi", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+            actionLines.Add(New MedicalActionLine() With {
+                .ActionId = id,
+                .Code = FormatHelper.SafeString(view.Row, "code"),
+                .Name = FormatHelper.SafeString(view.Row, "name"),
+                .Quantity = Decimal.ToInt32(nudActionQty.Value),
+                .UnitPrice = FormatHelper.SafeDecimal(view.Row, "price")
+            })
+            ConfigureLineGrids()
+        End Sub
+
+        Private Sub btnRemoveAction_Click(sender As Object, e As EventArgs) Handles btnRemoveAction.Click
+            Dim line = TryCast(If(dgvActions.CurrentRow Is Nothing, Nothing, dgvActions.CurrentRow.DataBoundItem), MedicalActionLine)
+            If line IsNot Nothing Then actionLines.Remove(line)
+        End Sub
+
+        Private Sub btnAddMedicine_Click(sender As Object, e As EventArgs) Handles btnAddMedicine.Click
+            Try
+                Dim view = TryCast(cboMedicine.SelectedItem, DataRowView)
+                If view Is Nothing Then Return
+                Dim id = ValidationHelper.ToGuid(view.Row("id"), "Obat")
+                If prescriptionLines.Any(Function(line) line.MedicineId = id) Then
+                    MessageBox.Show(Me, "Obat tersebut sudah ditambahkan.", "Duplikasi", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    Return
+                End If
+                Dim quantity = Decimal.ToInt32(nudMedicineQty.Value)
+                If FormatHelper.SafeInteger(view.Row, "stock") < quantity Then Throw New InvalidOperationException("Stok obat saat ini tidak mencukupi jumlah resep.")
+                prescriptionLines.Add(New PrescriptionLine() With {
+                    .MedicineId = id,
+                    .Code = FormatHelper.SafeString(view.Row, "code"),
+                    .Name = FormatHelper.SafeString(view.Row, "name"),
+                    .Dosage = ValidationHelper.Required(txtDosage.Text, "Dosis"),
+                    .Frequency = ValidationHelper.Required(txtFrequency.Text, "Frekuensi"),
+                    .DurationDays = Decimal.ToInt32(nudDuration.Value),
+                    .Quantity = quantity,
+                    .UnitPrice = FormatHelper.SafeDecimal(view.Row, "selling_price")
+                })
+                ConfigureLineGrids()
+            Catch ex As Exception
+                UiFactory.ShowError(Me, ex)
+            End Try
+        End Sub
+
+        Private Sub btnRemoveMedicine_Click(sender As Object, e As EventArgs) Handles btnRemoveMedicine.Click
+            Dim line = TryCast(If(dgvPrescription.CurrentRow Is Nothing, Nothing, dgvPrescription.CurrentRow.DataBoundItem), PrescriptionLine)
+            If line IsNot Nothing Then prescriptionLines.Remove(line)
+        End Sub
+
+        Private Async Sub btnSaveMedical_Click(sender As Object, e As EventArgs) Handles btnSaveMedical.Click
+            If Not selectedRegistrationId.HasValue Then Return
+            btnSaveMedical.Enabled = False
+            Try
+                Dim result = Await ServiceHub.MedicalRecord.SaveAsync(
+                    selectedRegistrationId.Value,
+                    ValidationHelper.Required(txtComplaint.Text, "Keluhan utama", 3),
+                    ParseOptionalInteger(txtSystolic.Text, "Sistolik", 40, 300),
+                    ParseOptionalInteger(txtDiastolic.Text, "Diastolik", 20, 200),
+                    ParseOptionalDecimal(txtTemperature.Text, "Suhu", 30D, 45D),
+                    ParseOptionalDecimal(txtWeight.Text, "Berat badan", 0.1D, 500D),
+                    ValidationHelper.Required(txtDiagnosis.Text, "Diagnosis", 2),
+                    txtActionsSummary.Text.Trim(), txtClinicalNotes.Text.Trim(),
+                    actionLines.ToList(), prescriptionLines.ToList(), txtPrescriptionNotes.Text.Trim())
+                MessageBox.Show(Me, "RME tersimpan. Status berikutnya: " & FormatHelper.StatusDisplay(result.NextStatus), "Pemeriksaan Selesai", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                selectedRegistrationId = Nothing
+                selectedPatientId = Nothing
+                ClearClinicalInputs()
+                lblPatientHeader.Text = "Belum ada pasien dipilih"
+                lblPatientDetail.Text = "Pilih pasien dari antrean poli."
+                btnStartExam.Enabled = False
+                btnSaveMedical.Enabled = False
+                Await RefreshDataAsync()
+            Catch ex As Exception
+                UiFactory.ShowError(Me, ex)
+                btnSaveMedical.Enabled = True
+            End Try
+        End Sub
+
+        Private Shared Function ParseOptionalInteger(text As String, fieldName As String, minimum As Integer, maximum As Integer) As Integer?
+            If String.IsNullOrWhiteSpace(text) Then Return Nothing
+            Dim value As Integer
+            If Not Integer.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, value) OrElse value < minimum OrElse value > maximum Then
+                Throw New ArgumentException(fieldName & " harus antara " & minimum & " dan " & maximum & ".")
+            End If
+            Return value
+        End Function
+
+        Private Shared Function ParseOptionalDecimal(text As String, fieldName As String, minimum As Decimal, maximum As Decimal) As Decimal?
+            If String.IsNullOrWhiteSpace(text) Then Return Nothing
+            Dim normalized = text.Trim().Replace(",", ".")
+            Dim value As Decimal
+            If Not Decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, value) OrElse value < minimum OrElse value > maximum Then
+                Throw New ArgumentException(fieldName & " harus antara " & minimum.ToString(CultureInfo.InvariantCulture) & " dan " & maximum.ToString(CultureInfo.InvariantCulture) & ".")
+            End If
+            Return value
+        End Function
+    End Class
+End Namespace

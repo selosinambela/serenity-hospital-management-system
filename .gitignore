@@ -1,0 +1,42 @@
+# Build and IDE output
+**/bin/
+**/obj/
+**/.vs/
+.vscode/
+TestResults/
+**/publish/
+**/Exports/
+*.user
+*.suo
+*.rsuser
+*.cache
+*.tmp
+*.log
+*.pdb
+*.up2date
+
+# Local configuration and private data
+.env
+.env.*
+!.env.example
+*.local.json
+*.pfx
+*.pem
+*.key
+*.db
+*.sqlite
+*.bak
+*.dump
+*.csv
+
+# OS/editor caches
+.DS_Store
+Thumbs.db
+
+# Obsolete package snapshots; current source lives in the project files above
+/KODE_LENGKAP_SingleFlowHospital.md
+/SingleFlowHospital.sln
+/Docs/MANIFEST_SHA256.txt
+/Docs/ANALISIS_REFERENSI.md
+/Docs/QA_REPORT.md
+/Docs/STRUKTUR_DAN_PAKET.md
