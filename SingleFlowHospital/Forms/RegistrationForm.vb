@@ -10,14 +10,19 @@ Imports SingleFlowHospital.Services
 Namespace Forms
     Partial Public Class RegistrationForm
         Implements IWorkspaceForm
+        Implements IWorkspaceGuard
+        Private processing As Boolean
 
         Private clinicsLoaded As Boolean
         Private bpjsValidated As Boolean
         Private registrationTable As DataTable
+        Private initializing As Boolean = True
 
         Public Sub New()
             InitializeComponent()
             dtpBirthDate.Value = Date.Today.AddYears(-25)
+            initializing = False
+            cboPayer_SelectedIndexChanged(Me, EventArgs.Empty)
         End Sub
 
         Public ReadOnly Property WorkspaceTitle As String Implements IWorkspaceForm.WorkspaceTitle
@@ -29,6 +34,7 @@ Namespace Forms
         Public Async Function RefreshDataAsync() As Task Implements IWorkspaceForm.RefreshDataAsync
             If Not clinicsLoaded Then
                 Dim clinics = Await ServiceHub.MasterData.GetClinicsAsync(True)
+                If IsDisposed OrElse Disposing Then Return
                 UiFactory.FillComboFromTable(cboClinic, clinics, "name", "id")
                 clinicsLoaded = True
             End If
@@ -43,18 +49,76 @@ Namespace Forms
                 If Guid.TryParse(Convert.ToString(cboClinic.SelectedValue, CultureInfo.InvariantCulture), parsed) Then clinicId = parsed
             End If
             Dim table = Await ServiceHub.Registration.GetAvailableSchedulesAsync(dtpServiceDate.Value.Date, clinicId)
+            If IsDisposed OrElse Disposing Then Return
             dgvSchedules.DataSource = table
             UiFactory.HideTechnicalColumns(dgvSchedules)
-            If dgvSchedules.Columns.Contains("schedule_date") Then dgvSchedules.Columns("schedule_date").DefaultCellStyle.Format = "dd/MM/yyyy"
-            If dgvSchedules.Columns.Contains("remaining_quota") Then dgvSchedules.Columns("remaining_quota").HeaderText = "Sisa Kuota"
+            ConfigureScheduleColumns()
         End Function
 
         Private Async Function LoadRegistrationsAsync() As Task
             registrationTable = Await ServiceHub.Registration.GetRegistrationsAsync(dtpListDate.Value.Date)
+            If IsDisposed OrElse Disposing Then Return
             dgvRegistrations.DataSource = registrationTable
             UiFactory.HideTechnicalColumns(dgvRegistrations)
+            ConfigureRegistrationColumns()
             ApplyRegistrationFilter()
         End Function
+
+        Private Sub ConfigureScheduleColumns()
+            For Each column As DataGridViewColumn In dgvSchedules.Columns
+                column.Visible = False
+                Select Case column.Name
+                    Case "doctor_name"
+                        column.HeaderText = "Dokter"
+                    Case "clinic_name"
+                        column.HeaderText = "Poliklinik"
+                    Case "schedule_date"
+                        column.HeaderText = "Tanggal"
+                        column.DefaultCellStyle.Format = "dd/MM/yyyy"
+                    Case "start_time"
+                        column.HeaderText = "Mulai"
+                    Case "end_time"
+                        column.HeaderText = "Selesai"
+                    Case "daily_quota"
+                        column.HeaderText = "Kuota"
+                    Case "remaining_quota"
+                        column.HeaderText = "Sisa"
+                    Case Else
+                        Continue For
+                End Select
+                column.Visible = True
+            Next
+        End Sub
+
+        Private Sub ConfigureRegistrationColumns()
+            For Each column As DataGridViewColumn In dgvRegistrations.Columns
+                column.Visible = False
+                Select Case column.Name
+                    Case "registration_code"
+                        column.HeaderText = "Kode daftar"
+                    Case "queue_label"
+                        column.HeaderText = "Antrean"
+                    Case "patient_name"
+                        column.HeaderText = "Nama pasien"
+                    Case "medical_record_no"
+                        column.HeaderText = "No. RM"
+                    Case "clinic_name"
+                        column.HeaderText = "Poliklinik"
+                    Case "doctor_name"
+                        column.HeaderText = "Dokter"
+                    Case "service_date"
+                        column.HeaderText = "Tanggal layanan"
+                        column.DefaultCellStyle.Format = "dd/MM/yyyy"
+                    Case "arrival_status"
+                        column.HeaderText = "Kehadiran"
+                    Case "flow_status"
+                        column.HeaderText = "Status layanan"
+                    Case Else
+                        Continue For
+                End Select
+                column.Visible = True
+            Next
+        End Sub
 
         Private Async Sub btnLoadSchedules_Click(sender As Object, e As EventArgs) Handles btnLoadSchedules.Click
             Try
@@ -65,6 +129,7 @@ Namespace Forms
         End Sub
 
         Private Sub cboPayer_SelectedIndexChanged(sender As Object, e As EventArgs) Handles cboPayer.SelectedIndexChanged
+            If initializing Then Return
             Dim isBpjs = String.Equals(Convert.ToString(cboPayer.SelectedItem), "BPJS", StringComparison.OrdinalIgnoreCase)
             txtBpjs.Enabled = isBpjs
             btnValidateBpjs.Enabled = isBpjs
@@ -76,6 +141,7 @@ Namespace Forms
         End Sub
 
         Private Sub txtBpjs_TextChanged(sender As Object, e As EventArgs) Handles txtBpjs.TextChanged
+            If initializing Then Return
             bpjsValidated = False
             lblBpjsStatus.Text = If(txtBpjs.TextLength > 0, "Belum diverifikasi", String.Empty)
             lblBpjsStatus.ForeColor = Theme.TextSecondary
@@ -85,6 +151,8 @@ Namespace Forms
             Try
                 Dim card = ValidationHelper.ValidateBpjs(txtBpjs.Text)
                 Dim result = Await ServiceHub.Registration.ValidateBpjsAsync(card)
+                If IsDisposed OrElse Disposing Then Return
+                If txtBpjs.Text.Trim() <> card OrElse Convert.ToString(cboPayer.SelectedItem) <> "BPJS" Then Return
                 bpjsValidated = result.FormatValid AndAlso result.Active
                 lblBpjsStatus.Text = result.Message
                 lblBpjsStatus.ForeColor = If(bpjsValidated, Theme.Success, Theme.Danger)
@@ -96,6 +164,7 @@ Namespace Forms
         End Sub
 
         Private Async Sub btnRegister_Click(sender As Object, e As EventArgs) Handles btnRegister.Click
+            If processing Then Return
             Try
                 Dim selected = FormatHelper.SelectedDataRow(dgvSchedules)
                 If selected Is Nothing Then Throw New ArgumentException("Pilih satu jadwal dokter.")
@@ -117,8 +186,11 @@ Namespace Forms
                     .Email = ValidationHelper.OptionalEmail(txtEmail.Text)
                 }
                 btnRegister.Enabled = False
+                processing = True
+                Enabled = False
                 Dim ticket = Await ServiceHub.Registration.RegisterAsync(patient, scheduleId,
                     Convert.ToString(cboChannel.SelectedItem, CultureInfo.InvariantCulture), payer, bpjs, txtNotes.Text)
+                If IsDisposed Then Return
                 Using dialog As New TicketForm(ticket)
                     dialog.ShowDialog(Me)
                 End Using
@@ -129,7 +201,11 @@ Namespace Forms
             Catch ex As Exception
                 UiFactory.ShowError(Me, ex)
             Finally
-                btnRegister.Enabled = True
+                processing = False
+                If Not IsDisposed Then
+                    Enabled = True
+                    btnRegister.Enabled = True
+                End If
             End Try
         End Sub
 
@@ -149,6 +225,7 @@ Namespace Forms
         End Sub
 
         Private Async Sub btnListRefresh_Click(sender As Object, e As EventArgs) Handles btnListRefresh.Click, dtpListDate.ValueChanged
+            If initializing OrElse IsDisposed Then Return
             Try
                 Await LoadRegistrationsAsync()
             Catch ex As Exception
@@ -163,8 +240,8 @@ Namespace Forms
         Private Sub ApplyRegistrationFilter()
             If registrationTable Is Nothing Then Return
             Dim view = registrationTable.DefaultView
-            Dim term = txtSearch.Text.Trim().Replace("'", "''")
-            If term.Length = 0 Then
+            Dim term = UiFactory.EscapeFilterText(txtSearch.Text.Trim())
+            If term.Length = 0 OrElse registrationTable.Columns.Count = 0 Then
                 view.RowFilter = String.Empty
             Else
                 view.RowFilter = "Convert(registration_code, 'System.String') LIKE '%" & term & "%' OR " &
@@ -175,6 +252,7 @@ Namespace Forms
         End Sub
 
         Private Async Sub btnEditRegistration_Click(sender As Object, e As EventArgs) Handles btnEditRegistration.Click
+            If processing Then Return
             Dim row = FormatHelper.SelectedDataRow(dgvRegistrations)
             If row Is Nothing Then Return
             If FormatHelper.SafeString(row, "flow_status") <> "MENUNGGU_LOKET" Then
@@ -185,40 +263,62 @@ Namespace Forms
                 If editor.ShowDialog(Me) <> DialogResult.OK Then Return
                 Try
                     Dim id = ValidationHelper.ToGuid(row("id"), "Pendaftaran")
+                    processing = True
+                    Enabled = False
                     Await ServiceHub.Registration.UpdateBasicAsync(id, editor.ChannelValue, editor.PayerValue, editor.BpjsCardValue, editor.NotesValue)
                     Await LoadRegistrationsAsync()
                 Catch ex As Exception
                     UiFactory.ShowError(Me, ex)
+                Finally
+                    processing = False
+                    If Not IsDisposed Then Enabled = True
                 End Try
             End Using
         End Sub
 
         Private Async Sub btnCancelRegistration_Click(sender As Object, e As EventArgs) Handles btnCancelRegistration.Click
+            If processing Then Return
             Dim row = FormatHelper.SelectedDataRow(dgvRegistrations)
             If row Is Nothing Then Return
             Using prompt As New TextPromptDialog("Batalkan Pendaftaran", "Tuliskan alasan pembatalan:", True)
                 If prompt.ShowDialog(Me) <> DialogResult.OK Then Return
                 Try
                     Dim id = ValidationHelper.ToGuid(row("id"), "Pendaftaran")
+                    processing = True
+                    Enabled = False
                     Await ServiceHub.Registration.CancelAsync(id, prompt.InputText)
                     Await LoadRegistrationsAsync()
                 Catch ex As Exception
                     UiFactory.ShowError(Me, ex)
+                Finally
+                    processing = False
+                    If Not IsDisposed Then Enabled = True
                 End Try
             End Using
         End Sub
 
         Private Async Sub btnDeleteRegistration_Click(sender As Object, e As EventArgs) Handles btnDeleteRegistration.Click
+            If processing Then Return
             Dim row = FormatHelper.SelectedDataRow(dgvRegistrations)
             If row Is Nothing Then Return
             If MessageBox.Show(Me, "Hapus permanen pendaftaran yang dipilih? Hanya data yang belum check-in dapat dihapus.", "Konfirmasi Hapus", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
             Try
                 Dim id = ValidationHelper.ToGuid(row("id"), "Pendaftaran")
+                processing = True
+                Enabled = False
                 Await ServiceHub.Registration.DeleteAsync(id)
                 Await LoadRegistrationsAsync()
             Catch ex As Exception
                 UiFactory.ShowError(Me, ex)
+            Finally
+                processing = False
+                If Not IsDisposed Then Enabled = True
             End Try
         End Sub
+        Public Function CanLeaveWorkspace() As Boolean Implements IWorkspaceGuard.CanLeaveWorkspace
+            If Not processing Then Return True
+            MessageBox.Show(Me, "Tunggu hingga penyimpanan pendaftaran selesai.", "Sedang memproses", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return False
+        End Function
     End Class
 End Namespace

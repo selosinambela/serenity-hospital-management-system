@@ -9,14 +9,17 @@ Imports SingleFlowHospital.Services
 Namespace Forms
     Partial Public Class PharmacyForm
         Implements IWorkspaceForm
+        Implements IWorkspaceGuard
 
         Private ReadOnly syncTimer As New System.Windows.Forms.Timer() With {.Interval = AppConfig.AutoRefreshMilliseconds}
         Private loading As Boolean
+        Private processing As Boolean
         Private loadingDetails As Boolean
         Private selectedRegistrationId As Guid?
 
         Public Sub New()
             InitializeComponent()
+            components.Add(syncTimer)
             dtpDate.Value = Date.Today
             AddHandler dgvQueue.SelectionChanged, AddressOf QueueSelectionChanged
             AddHandler dgvStock.CellFormatting, AddressOf StockCellFormatting
@@ -28,7 +31,7 @@ Namespace Forms
             Try
                 Await RefreshDataAsync()
             Catch
-                ' Kegagalan sinkronisasi otomatis tidak menutup form; tombol Muat Ulang menampilkan detail error.
+                If Not IsDisposed Then lblLastSync.Text = "Sinkron tertunda"
             End Try
         End Sub
 
@@ -39,13 +42,15 @@ Namespace Forms
         End Property
 
         Public Async Function RefreshDataAsync() As Task Implements IWorkspaceForm.RefreshDataAsync
-            If loading OrElse IsDisposed Then Return
+            If loading OrElse loadingDetails OrElse processing OrElse IsDisposed Then Return
             Dim rowToLoad As DataRow = Nothing
             loading = True
+            dtpDate.Enabled = False
             Try
                 Dim queueTask = ServiceHub.Pharmacy.GetQueueAsync(dtpDate.Value.Date)
                 Dim stockTask = ServiceHub.Pharmacy.GetStockAsync()
                 Await Task.WhenAll(queueTask, stockTask)
+                If IsDisposed OrElse Disposing Then Return
 
                 Dim queueTable = queueTask.Result
                 dgvQueue.DataSource = queueTable
@@ -56,7 +61,7 @@ Namespace Forms
                 dgvStock.DataSource = stockTask.Result
                 UiFactory.HideTechnicalColumns(dgvStock)
                 ConfigureStockColumns()
-                lblLastSync.Text = "Sinkron terakhir " & DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)
+                lblLastSync.Text = "Sinkron " & DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture)
 
                 If queueTable.Rows.Count = 0 Then
                     ClearSelection()
@@ -70,6 +75,7 @@ Namespace Forms
                 End If
             Finally
                 loading = False
+                If Not IsDisposed Then dtpDate.Enabled = True
             End Try
 
             If rowToLoad IsNot Nothing Then
@@ -135,6 +141,9 @@ Namespace Forms
 
         Private Async Function LoadDetailsAsync(queueRow As DataRow, registrationId As Guid) As Task
             loadingDetails = True
+            dtpDate.Enabled = False
+            dgvQueue.Enabled = False
+            btnProcess.Enabled = False
             Try
                 selectedRegistrationId = registrationId
                 lblPatientHeader.Text = FormatHelper.SafeString(queueRow, "queue_label") & "  •  " & FormatHelper.SafeString(queueRow, "patient_name")
@@ -142,6 +151,7 @@ Namespace Forms
                     "  |  " & FormatHelper.SafeString(queueRow, "clinic_name") &
                     "  |  Dokter " & FormatHelper.SafeString(queueRow, "doctor_name")
                 Dim details = Await ServiceHub.Pharmacy.GetDetailsAsync(registrationId)
+                If IsDisposed OrElse Disposing Then Return
                 dgvDetails.DataSource = details
                 UiFactory.HideTechnicalColumns(dgvDetails)
                 ConfigureDetailColumns()
@@ -156,6 +166,10 @@ Namespace Forms
                 UiFactory.ShowError(Me, ex)
             Finally
                 loadingDetails = False
+                If Not IsDisposed Then
+                    dgvQueue.Enabled = True
+                    dtpDate.Enabled = True
+                End If
             End Try
         End Function
 
@@ -194,12 +208,17 @@ Namespace Forms
         End Sub
 
         Private Async Sub btnProcess_Click(sender As Object, e As EventArgs) Handles btnProcess.Click
-            If Not selectedRegistrationId.HasValue Then Return
+            If Not selectedRegistrationId.HasValue OrElse processing OrElse loadingDetails Then Return
+            processing = True
             If MessageBox.Show(Me,
-                               "Pastikan obat, dosis, dan jumlah telah diverifikasi. Serahkan obat dan teruskan pasien ke kasir?",
+                               lblPatientHeader.Text & Environment.NewLine & "Pastikan obat, dosis, dan jumlah telah diverifikasi. Serahkan obat dan teruskan pasien ke kasir?",
                                "Konfirmasi Penyerahan Obat",
                                MessageBoxButtons.YesNo,
-                               MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+                               MessageBoxIcon.Question) <> DialogResult.Yes Then
+                processing = False
+                Return
+            End If
+            Enabled = False
             btnProcess.Enabled = False
             Try
                 Dim result = Await ServiceHub.Pharmacy.ProcessAsync(selectedRegistrationId.Value)
@@ -210,10 +229,15 @@ Namespace Forms
                                 MessageBoxButtons.OK,
                                 MessageBoxIcon.Information)
                 ClearSelection()
+                processing = False
+                If IsDisposed Then Return
                 Await RefreshDataAsync()
             Catch ex As Exception
                 UiFactory.ShowError(Me, ex)
                 btnProcess.Enabled = selectedRegistrationId.HasValue
+            Finally
+                processing = False
+                If Not IsDisposed Then Enabled = True
             End Try
         End Sub
 
@@ -236,5 +260,11 @@ Namespace Forms
             syncTimer.Dispose()
             MyBase.OnFormClosed(e)
         End Sub
+
+        Public Function CanLeaveWorkspace() As Boolean Implements IWorkspaceGuard.CanLeaveWorkspace
+            If Not processing Then Return True
+            MessageBox.Show(Me, "Transaksi sedang diproses. Tunggu hingga hasil diterima.", "Sedang memproses", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return False
+        End Function
     End Class
 End Namespace

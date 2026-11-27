@@ -60,14 +60,25 @@ Namespace Forms
         Public Async Function RefreshDataAsync() As Task Implements IWorkspaceForm.RefreshDataAsync
             If loading OrElse IsDisposed Then Return
             loading = True
+            cboEntity.Enabled = False
+            btnAdd.Enabled = False
+            btnEdit.Enabled = False
+            btnDelete.Enabled = False
             Try
                 currentTable = Await ServiceHub.MasterData.GetEntityTableAsync(SelectedKind)
+                If IsDisposed OrElse Disposing Then Return
                 dgvData.DataSource = currentTable
                 ApplyGridPresentation()
                 ApplySearchFilter()
                 lblDescription.Text = DescriptionFor(SelectedKind)
             Finally
                 loading = False
+                If Not IsDisposed Then
+                    cboEntity.Enabled = True
+                    btnAdd.Enabled = True
+                    btnEdit.Enabled = True
+                    btnDelete.Enabled = True
+                End If
             End Try
         End Function
 
@@ -136,7 +147,7 @@ Namespace Forms
         Private Sub ApplySearchFilter()
             If currentTable Is Nothing Then Return
             Dim view = currentTable.DefaultView
-            Dim term = txtSearch.Text.Trim().Replace("'", "''")
+            Dim term = UiFactory.EscapeFilterText(txtSearch.Text.Trim())
             If term.Length = 0 Then
                 view.RowFilter = String.Empty
             Else
@@ -170,15 +181,17 @@ Namespace Forms
         End Sub
 
         Private Async Function OpenEditorAsync(existing As DataRow) As Task
+            Dim kind = SelectedKind
             Try
                 Dim clinicTask = ServiceHub.MasterData.GetClinicsAsync(False)
                 Dim doctorTask = ServiceHub.MasterData.GetDoctorsAsync(False)
                 Await Task.WhenAll(clinicTask, doctorTask)
-                Using dialog As New MasterEditorDialog(SelectedKind, existing, clinicTask.Result, doctorTask.Result)
+                If IsDisposed Then Return
+                Using dialog As New MasterEditorDialog(kind, existing, clinicTask.Result, doctorTask.Result)
                     If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                     Dim id As Guid? = Nothing
                     If existing IsNot Nothing Then id = ValidationHelper.ToGuid(existing("id"), "ID")
-                    Await ServiceHub.MasterData.SaveEntityAsync(SelectedKind, id, dialog.Values)
+                    Await ServiceHub.MasterData.SaveEntityAsync(kind, id, dialog.Values)
                 End Using
                 MessageBox.Show(Me, "Data berhasil disimpan.", "Master Data", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Await RefreshDataAsync()

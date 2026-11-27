@@ -65,7 +65,12 @@ Namespace Services
 
         Public Async Function RpcAsync(Of TResult)(functionName As String, payload As Object, Optional cancellationToken As Threading.CancellationToken = Nothing) As Task(Of TResult)
             Dim content = Await SendAsync(HttpMethod.Post, "rest/v1/rpc/" & ValidateResourceName(functionName), payload, "return=representation", cancellationToken)
-            Return JsonSerializer.Deserialize(Of TResult)(content, jsonOptions)
+            Dim result = JsonSerializer.Deserialize(Of TResult)(content, jsonOptions)
+            If ({"register_patient_and_queue", "update_registration_basic", "check_in_registration", "call_queue", "call_next_queue",
+                 "start_examination", "save_medical_record", "process_prescription", "finalize_payment", "cancel_registration", "delete_registration"}).Contains(functionName) Then
+                WorkflowEvents.Publish()
+            End If
+            Return result
         End Function
 
         Public Async Function GetTableAsync(resource As String, Optional query As String = "", Optional cancellationToken As Threading.CancellationToken = Nothing) As Task(Of DataTable)

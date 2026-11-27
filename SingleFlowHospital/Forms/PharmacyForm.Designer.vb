@@ -30,6 +30,7 @@ Namespace Forms
 
         Private Sub InitializeComponent()
             components = New ComponentModel.Container()
+            AutoScaleDimensions = New SizeF(96.0F, 96.0F)
             AutoScaleMode = AutoScaleMode.Dpi
             Icon = BrandAssets.HospitalIcon
             SuspendLayout()
@@ -45,6 +46,7 @@ Namespace Forms
                 .RowCount = 2,
                 .BackColor = Theme.Background
             }
+            root.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
             root.RowStyles.Add(New RowStyle(SizeType.Absolute, 78.0F))
             root.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
 
@@ -71,7 +73,7 @@ Namespace Forms
 
             lblLastSync = New Label() With {
                 .Dock = DockStyle.Right,
-                .Width = 240,
+                .Width = 190,
                 .TextAlign = ContentAlignment.MiddleRight,
                 .ForeColor = Theme.TextSecondary,
                 .Font = Theme.FontSmall,
@@ -81,14 +83,22 @@ Namespace Forms
             toolbar.Controls.Add(toolbarFlow)
 
             Dim split As New SplitContainer() With {
+                .Size = New Size(700, 300),
+                .MinimumSize = New Size(0, 300),
                 .Dock = DockStyle.Fill,
                 .Orientation = Orientation.Vertical,
-                .SplitterDistance = 470,
+                .SplitterDistance = 320,
                 .SplitterWidth = 8,
                 .BackColor = Theme.Background,
-                .Panel1MinSize = 360,
-                .Panel2MinSize = 520
+                .Panel1MinSize = 300,
+                .Panel2MinSize = 360
             }
+            AddHandler split.SizeChanged,
+                Sub(sender, e)
+                    Dim maxDistance = split.ClientSize.Width - split.Panel2MinSize - split.SplitterWidth
+                    If maxDistance < split.Panel1MinSize Then Return
+                    split.SplitterDistance = Math.Clamp(CInt(split.ClientSize.Width * 0.35), split.Panel1MinSize, maxDistance)
+                End Sub
 
             Dim queueCard As New Panel() With {.Dock = DockStyle.Fill, .BackColor = Theme.Surface, .Padding = New Padding(16)}
             Dim queueHeader As New Panel() With {.Dock = DockStyle.Top, .Height = 56, .BackColor = Theme.Surface}

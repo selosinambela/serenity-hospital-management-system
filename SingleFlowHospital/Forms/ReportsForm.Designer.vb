@@ -30,6 +30,7 @@ Namespace Forms
 
         Private Sub InitializeComponent()
             components = New ComponentModel.Container()
+            AutoScaleDimensions = New SizeF(96.0F, 96.0F)
             AutoScaleMode = AutoScaleMode.Dpi
             Icon = BrandAssets.HospitalIcon
             SuspendLayout()
@@ -39,12 +40,12 @@ Namespace Forms
             ForeColor = Theme.TextPrimary
 
             Dim root As New TableLayoutPanel() With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3, .BackColor = Theme.Background}
-            root.RowStyles.Add(New RowStyle(SizeType.Absolute, 120.0F))
+            root.RowStyles.Add(New RowStyle(SizeType.Absolute, 174.0F))
             root.RowStyles.Add(New RowStyle(SizeType.Absolute, 108.0F))
             root.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
 
             Dim filterCard As New Panel() With {.Dock = DockStyle.Fill, .BackColor = Theme.Surface, .Padding = New Padding(16, 12, 16, 10)}
-            Dim filters As New FlowLayoutPanel() With {.Dock = DockStyle.Top, .Height = 48, .WrapContents = False, .FlowDirection = FlowDirection.LeftToRight}
+            Dim filters As New FlowLayoutPanel() With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True, .FlowDirection = FlowDirection.LeftToRight}
             cboReportType = UiFactory.CreateComboBox()
             cboReportType.Width = 150
             cboReportType.Items.AddRange(New Object() {"Pembayaran", "Pendaftaran"})
@@ -85,7 +86,7 @@ Namespace Forms
             lblBpjsValue = CreateMetricValue("Rp0")
             metrics.Controls.Add(CreateMetricCard("Jumlah Data", lblRecordCount), 0, 0)
             metrics.Controls.Add(CreateMetricCard("Nilai Layanan", lblTotalService), 1, 0)
-            metrics.Controls.Add(CreateMetricCard("Beban / Penerimaan Pasien", lblPatientRevenue), 2, 0)
+            metrics.Controls.Add(CreateMetricCard("Beban pasien", lblPatientRevenue), 2, 0)
             metrics.Controls.Add(CreateMetricCard("Nilai BPJS", lblBpjsValue), 3, 0)
 
             Dim gridCard As New Panel() With {.Dock = DockStyle.Fill, .BackColor = Theme.Surface, .Padding = New Padding(16)}

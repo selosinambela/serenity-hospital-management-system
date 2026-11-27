@@ -10,9 +10,11 @@ Imports SingleFlowHospital.Services
 Namespace Forms
     Partial Public Class CashierForm
         Implements IWorkspaceForm
+        Implements IWorkspaceGuard
 
         Private ReadOnly syncTimer As New System.Windows.Forms.Timer() With {.Interval = AppConfig.AutoRefreshMilliseconds}
         Private loading As Boolean
+        Private processing As Boolean
         Private loadingInvoice As Boolean
         Private selectedRegistrationId As Guid?
         Private currentReceipt As PaymentReceipt
@@ -22,6 +24,7 @@ Namespace Forms
 
         Public Sub New()
             InitializeComponent()
+            components.Add(syncTimer)
             dtpDate.Value = Date.Today
             cboPaymentMethod.SelectedIndex = 0
             AddHandler dgvQueue.SelectionChanged, AddressOf QueueSelectionChanged
@@ -35,7 +38,7 @@ Namespace Forms
             Try
                 Await RefreshDataAsync()
             Catch
-                ' Kegagalan sinkronisasi otomatis tidak menutup form; tombol Muat Ulang menampilkan detail error.
+                If Not IsDisposed Then lblLastSync.Text = "Sinkron tertunda"
             End Try
         End Sub
 
@@ -46,16 +49,18 @@ Namespace Forms
         End Property
 
         Public Async Function RefreshDataAsync() As Task Implements IWorkspaceForm.RefreshDataAsync
-            If loading OrElse IsDisposed Then Return
+            If loading OrElse loadingInvoice OrElse processing OrElse IsDisposed Then Return
             Dim rowToLoad As DataRow = Nothing
             loading = True
+            dtpDate.Enabled = False
             Try
                 Dim table = Await ServiceHub.Billing.GetPendingAsync(dtpDate.Value.Date)
+                If IsDisposed OrElse Disposing Then Return
                 dgvQueue.DataSource = table
                 UiFactory.HideTechnicalColumns(dgvQueue)
                 ConfigureQueueColumns()
                 lblQueueCount.Text = table.Rows.Count.ToString("N0", CultureInfo.GetCultureInfo("id-ID")) & " pasien"
-                lblLastSync.Text = "Sinkron terakhir " & DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)
+                lblLastSync.Text = "Sinkron " & DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture)
                 If table.Rows.Count = 0 Then
                     ClearInvoice()
                 Else
@@ -68,6 +73,7 @@ Namespace Forms
                 End If
             Finally
                 loading = False
+                If Not IsDisposed Then dtpDate.Enabled = True
             End Try
 
             If rowToLoad IsNot Nothing Then
@@ -114,24 +120,35 @@ Namespace Forms
             If row Is Nothing Then Return
             Dim id = FormatHelper.SafeGuid(row, "registration_id")
             If Not id.HasValue Then Return
+            If id = selectedRegistrationId Then Return
             Await LoadInvoiceAsync(row, id.Value)
         End Sub
 
         Private Async Function LoadInvoiceAsync(row As DataRow, registrationId As Guid) As Task
             loadingInvoice = True
+            dtpDate.Enabled = False
+            dgvQueue.Enabled = False
+            btnProcess.Enabled = False
             Try
                 selectedRegistrationId = registrationId
                 selectedRowSnapshot = row.Table.Clone().NewRow()
                 For Each column As DataColumn In row.Table.Columns
                     selectedRowSnapshot(column.ColumnName) = row(column.ColumnName)
                 Next
-                currentReceipt = Await ServiceHub.Billing.RefreshInvoiceAsync(registrationId)
+                currentReceipt = Nothing
+                Dim receipt = Await ServiceHub.Billing.RefreshInvoiceAsync(registrationId)
+                If IsDisposed OrElse Disposing Then Return
+                currentReceipt = receipt
                 PopulateInvoice(row, currentReceipt)
             Catch ex As Exception
                 ClearInvoice()
                 UiFactory.ShowError(Me, ex)
             Finally
                 loadingInvoice = False
+                If Not IsDisposed Then
+                    dgvQueue.Enabled = True
+                    dtpDate.Enabled = True
+                End If
             End Try
         End Function
 
@@ -149,7 +166,7 @@ Namespace Forms
             lblTotalBill.Text = FormatHelper.Rupiah(receipt.TotalBill)
             lblPatientAmount.Text = FormatHelper.Rupiah(receipt.PatientAmount)
 
-            Dim isBpjs = receipt.BpjsCovered OrElse String.Equals(receipt.PayerType, "BPJS", StringComparison.OrdinalIgnoreCase)
+            Dim isBpjs = receipt.BpjsCovered
             If isBpjs Then
                 cboPaymentMethod.SelectedItem = "BPJS"
                 cboPaymentMethod.Enabled = False
@@ -194,8 +211,8 @@ Namespace Forms
         End Function
 
         Private Async Sub btnProcess_Click(sender As Object, e As EventArgs) Handles btnProcess.Click
-            If Not selectedRegistrationId.HasValue OrElse currentReceipt Is Nothing Then Return
-            Dim isBpjs = currentReceipt.BpjsCovered OrElse currentReceipt.PayerType = "BPJS"
+            If Not selectedRegistrationId.HasValue OrElse currentReceipt Is Nothing OrElse processing OrElse loadingInvoice Then Return
+            Dim isBpjs = currentReceipt.BpjsCovered
             Dim method = If(isBpjs, "BPJS", Convert.ToString(cboPaymentMethod.SelectedItem, CultureInfo.InvariantCulture))
             If String.IsNullOrWhiteSpace(method) Then
                 MessageBox.Show(Me, "Pilih metode pembayaran.", "Validasi", MessageBoxButtons.OK, MessageBoxIcon.Warning)
@@ -206,11 +223,16 @@ Namespace Forms
                 MessageBox.Show(Me, "Jumlah pembayaran kurang dari beban pasien.", "Validasi", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 Return
             End If
-            Dim message = If(isBpjs,
+            Dim message = lblPatientHeader.Text & Environment.NewLine & If(isBpjs,
                              "Konfirmasi penyelesaian layanan yang ditanggung BPJS?",
                              "Konfirmasi pembayaran " & FormatHelper.Rupiah(currentReceipt.PatientAmount) & " melalui " & method & "?")
-            If MessageBox.Show(Me, message, "Konfirmasi Kasir", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+            processing = True
+            If MessageBox.Show(Me, message, "Konfirmasi Kasir", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then
+                processing = False
+                Return
+            End If
 
+            Enabled = False
             btnProcess.Enabled = False
             Try
                 currentReceipt = Await ServiceHub.Billing.FinalizeAsync(selectedRegistrationId.Value, method, amount)
@@ -225,10 +247,15 @@ Namespace Forms
                                 "Transaksi Selesai",
                                 MessageBoxButtons.OK,
                                 MessageBoxIcon.Information)
+                processing = False
+                If IsDisposed Then Return
                 Await RefreshDataAsync()
             Catch ex As Exception
                 UiFactory.ShowError(Me, ex)
-                btnProcess.Enabled = True
+                btnProcess.Enabled = selectedRegistrationId.HasValue AndAlso currentReceipt IsNot Nothing
+            Finally
+                processing = False
+                If Not IsDisposed Then Enabled = True
             End Try
         End Sub
 
@@ -293,5 +320,11 @@ Namespace Forms
             syncTimer.Dispose()
             MyBase.OnFormClosed(e)
         End Sub
+
+        Public Function CanLeaveWorkspace() As Boolean Implements IWorkspaceGuard.CanLeaveWorkspace
+            If Not processing Then Return True
+            MessageBox.Show(Me, "Transaksi sedang diproses. Tunggu hingga hasil diterima.", "Sedang memproses", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return False
+        End Function
     End Class
 End Namespace

@@ -8,12 +8,15 @@ Imports SingleFlowHospital.Services
 Namespace Forms
     Partial Public Class CheckInForm
         Implements IWorkspaceForm
+        Implements IWorkspaceGuard
+        Private processing As Boolean
 
         Private ReadOnly syncTimer As New System.Windows.Forms.Timer() With {.Interval = AppConfig.AutoRefreshMilliseconds}
         Private loading As Boolean
 
         Public Sub New()
             InitializeComponent()
+            components.Add(syncTimer)
             AddHandler syncTimer.Tick, AddressOf SyncTimerTick
             AddHandler txtCode.KeyDown, AddressOf CodeKeyDown
             syncTimer.Start()
@@ -38,6 +41,7 @@ Namespace Forms
             loading = True
             Try
                 Dim table = Await ServiceHub.Queue.GetRecentCheckInsAsync(Date.Today)
+                If IsDisposed OrElse Disposing Then Return
                 dgvRecent.DataSource = table
                 UiFactory.HideTechnicalColumns(dgvRecent)
             Finally
@@ -53,10 +57,14 @@ Namespace Forms
         End Sub
 
         Private Async Sub btnCheckIn_Click(sender As Object, e As EventArgs) Handles btnCheckIn.Click
+            If processing Then Return
             If String.IsNullOrWhiteSpace(txtCode.Text) Then Return
+            processing = True
+            txtCode.Enabled = False
             btnCheckIn.Enabled = False
             Try
                 Dim result = Await ServiceHub.Queue.CheckInAsync(txtCode.Text.Trim())
+                If IsDisposed Then Return
                 lblResultTitle.Text = "CHECK-IN BERHASIL • LANJUT KE POLI"
                 lblResultTitle.ForeColor = Theme.Success
                 lblResultQueue.Text = result.QueueLabel
@@ -64,18 +72,27 @@ Namespace Forms
                 txtCode.Clear()
                 Await RefreshDataAsync()
             Catch ex As Exception
+                If IsDisposed Then Return
                 lblResultTitle.Text = "CHECK-IN GAGAL"
                 lblResultTitle.ForeColor = Theme.Danger
                 lblResultQueue.Text = "!"
                 lblResultPatient.Text = ex.Message
             Finally
-                btnCheckIn.Enabled = True
-                txtCode.Focus()
+                processing = False
+                If Not IsDisposed Then
+                    btnCheckIn.Enabled = True
+                    txtCode.Enabled = True
+                    txtCode.Focus()
+                End If
             End Try
         End Sub
 
         Private Async Sub btnRefresh_Click(sender As Object, e As EventArgs) Handles btnRefresh.Click
-            Await RefreshDataAsync()
+            Try
+                Await RefreshDataAsync()
+            Catch ex As Exception
+                UiFactory.ShowError(Me, ex)
+            End Try
         End Sub
 
         Protected Overrides Sub OnFormClosed(e As FormClosedEventArgs)
@@ -83,5 +100,11 @@ Namespace Forms
             syncTimer.Dispose()
             MyBase.OnFormClosed(e)
         End Sub
+
+        Public Function CanLeaveWorkspace() As Boolean Implements IWorkspaceGuard.CanLeaveWorkspace
+            If Not processing Then Return True
+            MessageBox.Show(Me, "Tunggu hingga check-in selesai.", "Sedang memproses", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return False
+        End Function
     End Class
 End Namespace

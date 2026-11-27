@@ -171,9 +171,10 @@ Namespace Forms
                     Dim items As New List(Of LookupItem)()
                     If definition.AllowEmptyLookup Then items.Add(New LookupItem() With {.Id = Guid.Empty, .Display = "— Tidak ditautkan —"})
                     items.AddRange(definition.LookupItems)
-                    combo.DataSource = items
+                    combo.BindingContext = BindingContext
                     combo.DisplayMember = "Display"
                     combo.ValueMember = "Id"
+                    combo.DataSource = items
                     Dim current = ExistingGuid(definition.Key)
                     If current.HasValue Then combo.SelectedValue = current.Value Else combo.SelectedIndex = If(items.Count > 0, 0, -1)
                     Return combo

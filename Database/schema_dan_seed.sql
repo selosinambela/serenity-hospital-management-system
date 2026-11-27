@@ -676,7 +676,7 @@ begin
 
     if v_nik !~ '^[0-9]{16}$' then raise exception using errcode = 'P0001', message = 'NIK wajib 16 digit.'; end if;
     if length(v_name) < 3 then raise exception using errcode = 'P0001', message = 'Nama pasien minimal 3 karakter.'; end if;
-    if v_birth > current_date then raise exception using errcode = 'P0001', message = 'Tanggal lahir tidak boleh di masa depan.'; end if;
+    if v_birth is null or v_birth > current_date then raise exception using errcode = 'P0001', message = 'Tanggal lahir tidak boleh di masa depan.'; end if;
     if v_gender not in ('L','P') then raise exception using errcode = 'P0001', message = 'Jenis kelamin wajib L atau P.'; end if;
     if length(v_address) < 5 then raise exception using errcode = 'P0001', message = 'Alamat pasien belum lengkap.'; end if;
 
@@ -713,7 +713,16 @@ begin
         raise exception using errcode = 'P0001', message = 'Kuota dokter pada jadwal ini sudah penuh.';
     end if;
 
+    -- Serialize creation of the same NIK, even across different schedules.
+    perform pg_advisory_xact_lock(hashtextextended(v_nik, 0));
     select * into v_patient from public.pasien where national_id = v_nik for update;
+    if found and exists (
+        select 1 from public.pendaftaran_antrean
+        where pasien_id = v_patient.id and jadwal_dokter_id = p_schedule_id
+          and flow_status not in ('SELESAI','BATAL')
+    ) then
+        raise exception using errcode = 'P0001', message = 'Pasien sudah memiliki antrean aktif pada jadwal ini. Gunakan antrean yang sudah ada.';
+    end if;
     if found then
         update public.pasien
         set full_name = v_name, birth_date = v_birth, gender = v_gender, address = v_address,
@@ -933,8 +942,8 @@ declare
 begin
     perform public.assert_signed_in();
     p_unit := upper(trim(p_unit));
-    select id into v_registration_id
-    from public.pendaftaran_antrean
+    select r.id into v_registration_id
+    from public.pendaftaran_antrean r
     where service_date = current_date
       and (p_poliklinik_id is null or poliklinik_id = p_poliklinik_id)
       and (public.current_app_role() <> 'DOKTER_POLI' or p_unit <> 'POLI' or dokter_id = public.current_app_doctor_id())
@@ -944,9 +953,13 @@ begin
           when 'APOTEK' then 'ANTREAN_APOTEK'
           when 'KASIR' then 'MENUNGGU_KASIR'
           else '__INVALID__' end
+      and not exists (
+          select 1 from public.queue_calls c
+          where c.pendaftaran_id = r.id and c.unit_name = p_unit
+      )
     order by coalesce(checkin_at, registered_at), queue_number
-    limit 1;
-    if v_registration_id is null then raise exception using errcode = 'P0001', message = 'Tidak ada antrean aktif pada unit tersebut.'; end if;
+    limit 1 for update of r skip locked;
+    if v_registration_id is null then raise exception using errcode = 'P0001', message = 'Tidak ada antrean yang belum dipanggil. Gunakan Panggil Terpilih untuk mengulang panggilan.'; end if;
     return public.call_queue(v_registration_id, p_unit, p_counter_name);
 end;
 $$;
@@ -998,7 +1011,10 @@ declare
     v_existing public.pembayaran%rowtype;
 begin
     perform public.assert_signed_in();
-    select * into v_existing from public.pembayaran where pendaftaran_id = p_registration_id;
+    -- All workflow writers acquire registration before invoice (same lock order).
+    perform 1 from public.pendaftaran_antrean where id = p_registration_id for update;
+    if not found then raise exception using errcode = 'P0001', message = 'Pendaftaran tidak ditemukan.'; end if;
+    select * into v_existing from public.pembayaran where pendaftaran_id = p_registration_id for update;
     if found and v_existing.payment_status in ('LUNAS','DITANGGUNG_BPJS','BATAL') then
         return to_jsonb(v_existing);
     end if;
@@ -1011,8 +1027,9 @@ begin
     where r.id = p_registration_id;
     if not found then raise exception using errcode = 'P0001', message = 'Pendaftaran tidak ditemukan.'; end if;
 
-    v_registration_fee := v_registration.registration_fee;
-    v_consultation_fee := coalesce(v_registration.consultation_fee_override, v_registration.clinic_consultation_fee);
+    -- Preserve the tariffs accepted at registration, not today's master price.
+    v_registration_fee := coalesce(v_existing.registration_fee, v_registration.registration_fee);
+    v_consultation_fee := coalesce(v_existing.consultation_fee, v_registration.consultation_fee_override, v_registration.clinic_consultation_fee);
     select coalesce(sum(rt.subtotal), 0) into v_action_fee
     from public.rekam_medis rm join public.rekam_medis_tindakan rt on rt.rekam_medis_id = rm.id
     where rm.pendaftaran_id = p_registration_id;
@@ -1078,6 +1095,12 @@ declare
 begin
     if length(trim(coalesce(p_main_complaint, ''))) < 3 then raise exception using errcode = 'P0001', message = 'Keluhan utama wajib diisi.'; end if;
     if length(trim(coalesce(p_diagnosis, ''))) < 2 then raise exception using errcode = 'P0001', message = 'Diagnosis wajib diisi.'; end if;
+    if (p_systolic is not null and p_systolic not between 40 and 300)
+       or (p_diastolic is not null and p_diastolic not between 20 and 200)
+       or (p_temperature is not null and (p_temperature not between 30 and 45 or p_temperature = 'NaN'::numeric))
+       or (p_weight is not null and (p_weight not between 0.1 and 500 or p_weight = 'NaN'::numeric)) then
+        raise exception using errcode = 'P0001', message = 'Tanda vital di luar rentang input yang didukung. Periksa kembali nilai dan satuannya.';
+    end if;
 
     select * into v_registration from public.pendaftaran_antrean where id = p_registration_id for update;
     if not found or v_registration.flow_status <> 'SEDANG_DIPERIKSA' then
@@ -1174,6 +1197,7 @@ begin
         from public.resep_detail rd
         join public.obat o on o.id = rd.obat_id
         where rd.resep_id = v_prescription.id
+        order by o.id
         for update of o
     loop
         if v_line.stock < v_line.quantity then
@@ -1219,7 +1243,7 @@ begin
     else
         p_payment_method := upper(trim(coalesce(p_payment_method, '')));
         if p_payment_method not in ('TUNAI','DEBIT','QRIS','TRANSFER') then raise exception using errcode = 'P0001', message = 'Metode pembayaran tidak valid.'; end if;
-        if coalesce(p_amount_paid, 0) < v_invoice.patient_amount then raise exception using errcode = 'P0001', message = 'Jumlah pembayaran kurang dari tagihan pasien.'; end if;
+        if p_amount_paid is null or p_amount_paid = 'NaN'::numeric or p_amount_paid = 'Infinity'::numeric or p_amount_paid < 0 or p_amount_paid < v_invoice.patient_amount then raise exception using errcode = 'P0001', message = 'Jumlah pembayaran kurang dari tagihan pasien.'; end if;
         v_change := p_amount_paid - v_invoice.patient_amount;
         v_status := 'LUNAS';
     end if;
@@ -1548,8 +1572,8 @@ create policy read_pasien on public.pasien for select to anon using (public.curr
 create policy read_tindakan on public.tindakan_medis for select to anon using (public.current_app_user_id() is not null);
 create policy read_obat on public.obat for select to anon using (public.current_app_user_id() is not null);
 create policy read_pendaftaran on public.pendaftaran_antrean for select to anon using (public.current_app_user_id() is not null);
-create policy read_rekam on public.rekam_medis for select to anon using (public.current_app_user_id() is not null);
-create policy read_rekam_tindakan on public.rekam_medis_tindakan for select to anon using (public.current_app_user_id() is not null);
+create policy read_rekam on public.rekam_medis for select to anon using (public.current_app_role() in ('ADMIN_LOKET','DOKTER_POLI'));
+create policy read_rekam_tindakan on public.rekam_medis_tindakan for select to anon using (public.current_app_role() in ('ADMIN_LOKET','DOKTER_POLI'));
 create policy read_resep on public.resep for select to anon using (public.current_app_user_id() is not null);
 create policy read_resep_detail on public.resep_detail for select to anon using (public.current_app_user_id() is not null);
 create policy read_pembayaran on public.pembayaran for select to anon using (public.current_app_user_id() is not null);

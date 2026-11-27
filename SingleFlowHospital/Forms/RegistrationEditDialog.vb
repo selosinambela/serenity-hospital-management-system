@@ -71,7 +71,10 @@ Namespace Forms
 
         Private Async Sub btnCheckBpjs_Click(sender As Object, e As EventArgs) Handles btnCheckBpjs.Click
             Try
-                Dim result = Await ServiceHub.Registration.ValidateBpjsAsync(ValidationHelper.ValidateBpjs(txtBpjs.Text))
+                Dim card = ValidationHelper.ValidateBpjs(txtBpjs.Text)
+                Dim result = Await ServiceHub.Registration.ValidateBpjsAsync(card)
+                If IsDisposed OrElse Disposing Then Return
+                If txtBpjs.Text.Trim() <> card OrElse PayerValue <> "BPJS" Then Return
                 bpjsValidated = result.FormatValid AndAlso result.Active
                 lblBpjs.Text = result.Message
                 lblBpjs.ForeColor = If(bpjsValidated, Theme.Success, Theme.Danger)

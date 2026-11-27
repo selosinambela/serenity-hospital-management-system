@@ -45,6 +45,7 @@ Namespace Forms
 
         Private Sub InitializeComponent()
             components = New ComponentModel.Container()
+            AutoScaleDimensions = New SizeF(96.0F, 96.0F)
             AutoScaleMode = AutoScaleMode.Dpi
             Icon = BrandAssets.HospitalIcon
             SuspendLayout()
@@ -95,26 +96,28 @@ Namespace Forms
             Dim serviceCard As New RoundedPanel() With {.Dock = DockStyle.Fill, .Margin = New Padding(8, 0, 0, 0), .Padding = New Padding(22), .CornerRadius = 16, .BorderColor = Theme.Border, .BorderThickness = 1}
             Dim serviceLayout As New TableLayoutPanel() With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 9}
             serviceLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 42))
-            serviceLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 66))
+            serviceLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 82))
             serviceLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 54))
             serviceLayout.RowStyles.Add(New RowStyle(SizeType.Percent, 44))
             serviceLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 54))
-            serviceLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 70))
+            serviceLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 82))
             serviceLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 48))
             serviceLayout.RowStyles.Add(New RowStyle(SizeType.Percent, 20))
             serviceLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 58))
             Dim serviceTitle As New Label() With {.Text = "Layanan, Kuota, dan Penjamin", .Dock = DockStyle.Fill, .Font = Theme.FontSubtitle, .ForeColor = Theme.TextPrimary}
 
             Dim channelPanel As New TableLayoutPanel() With {.Dock = DockStyle.Fill, .ColumnCount = 4, .RowCount = 2}
-            channelPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25))
-            channelPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25))
-            channelPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25))
-            channelPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25))
+            channelPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 20))
+            channelPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 26))
+            channelPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 24))
+            channelPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 30))
+            channelPanel.RowStyles.Add(New RowStyle(SizeType.Absolute, 26))
+            channelPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
             channelPanel.Controls.Add(UiFactory.CreateLabel("Kanal", True), 0, 0)
-            channelPanel.Controls.Add(UiFactory.CreateLabel("Tanggal layanan", True), 1, 0)
+            channelPanel.Controls.Add(UiFactory.CreateLabel("Tanggal", True), 1, 0)
             channelPanel.Controls.Add(UiFactory.CreateLabel("Poliklinik", True), 2, 0)
             cboChannel = UiFactory.CreateComboBox() : cboChannel.Dock = DockStyle.Fill : cboChannel.Items.AddRange(New Object() {"LOKET", "ONLINE", "KIOSK"}) : cboChannel.SelectedIndex = 0
-            dtpServiceDate = New DateTimePicker() With {.Dock = DockStyle.Fill, .Format = DateTimePickerFormat.Custom, .CustomFormat = "dd MMM yyyy", .MinDate = Date.Today, .Value = Date.Today}
+            dtpServiceDate = New DateTimePicker() With {.Dock = DockStyle.Fill, .Format = DateTimePickerFormat.Custom, .CustomFormat = "dd/MM/yyyy", .MinDate = Date.Today, .Value = Date.Today}
             cboClinic = UiFactory.CreateComboBox() : cboClinic.Dock = DockStyle.Fill
             btnLoadSchedules = UiFactory.CreatePrimaryButton("Muat Jadwal", 110) : btnLoadSchedules.Dock = DockStyle.Fill
             channelPanel.Controls.Add(cboChannel, 0, 1)
@@ -126,10 +129,12 @@ Namespace Forms
             dgvSchedules = UiFactory.CreateGrid() : dgvSchedules.Dock = DockStyle.Fill
 
             Dim payerPanel As New TableLayoutPanel() With {.Dock = DockStyle.Fill, .ColumnCount = 4, .RowCount = 2}
-            payerPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 130))
-            payerPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-            payerPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 120))
-            payerPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 210))
+            payerPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 22))
+            payerPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 35))
+            payerPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 21))
+            payerPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 22))
+            payerPanel.RowStyles.Add(New RowStyle(SizeType.Absolute, 26))
+            payerPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
             payerPanel.Controls.Add(UiFactory.CreateLabel("Penjamin", True), 0, 0)
             payerPanel.Controls.Add(UiFactory.CreateLabel("Nomor BPJS", True), 1, 0)
             cboPayer = UiFactory.CreateComboBox() : cboPayer.Dock = DockStyle.Fill : cboPayer.Items.AddRange(New Object() {"UMUM", "BPJS"}) : cboPayer.SelectedIndex = 0

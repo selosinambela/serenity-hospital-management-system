@@ -26,6 +26,7 @@ Namespace Forms
 
         Private Sub InitializeComponent()
             components = New ComponentModel.Container()
+            AutoScaleDimensions = New SizeF(96.0F, 96.0F)
             AutoScaleMode = AutoScaleMode.Dpi
             Icon = BrandAssets.HospitalIcon
             BackColor = Theme.Background
@@ -33,21 +34,21 @@ Namespace Forms
             Padding = New Padding(8)
 
             Dim root As New TableLayoutPanel() With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3}
-            root.RowStyles.Add(New RowStyle(SizeType.Absolute, 220))
+            root.RowStyles.Add(New RowStyle(SizeType.Absolute, 250))
             root.RowStyles.Add(New RowStyle(SizeType.Absolute, 48))
             root.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
 
             Dim top As New TableLayoutPanel() With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(0, 0, 0, 12)}
             top.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 56))
             top.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 44))
-            Dim scannerCard As New RoundedPanel() With {.Dock = DockStyle.Fill, .Margin = New Padding(0, 0, 8, 0), .Padding = New Padding(28), .CornerRadius = 16, .BorderColor = Theme.Border, .BorderThickness = 1}
+            Dim scannerCard As New RoundedPanel() With {.Dock = DockStyle.Fill, .Margin = New Padding(0, 0, 8, 0), .Padding = New Padding(20), .CornerRadius = 16, .BorderColor = Theme.Border, .BorderThickness = 1}
             Dim scannerLayout As New TableLayoutPanel() With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 4}
             scannerLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 42))
-            scannerLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 40))
+            scannerLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 54))
             scannerLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 54))
             scannerLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 54))
             scannerLayout.Controls.Add(New Label() With {.Text = "Check-In Tiket QR", .Dock = DockStyle.Fill, .Font = Theme.FontSubtitle, .ForeColor = Theme.TextPrimary}, 0, 0)
-            scannerLayout.Controls.Add(New Label() With {.Text = "Scan QR dengan scanner USB atau masukkan kode REG-... lalu tekan Enter.", .Dock = DockStyle.Fill, .Font = Theme.FontBody, .ForeColor = Theme.TextSecondary}, 0, 1)
+            scannerLayout.Controls.Add(New Label() With {.Text = "Scan QR atau masukkan kode REG-... lalu tekan Enter.", .Dock = DockStyle.Fill, .Font = Theme.FontBody, .ForeColor = Theme.TextSecondary, .AutoEllipsis = False, .TextAlign = ContentAlignment.MiddleLeft}, 0, 1)
             txtCode = UiFactory.CreateTextBox() : txtCode.Dock = DockStyle.Fill : txtCode.Font = Theme.FontBodyBold : txtCode.CharacterCasing = CharacterCasing.Upper
             btnCheckIn = UiFactory.CreatePrimaryButton("KONFIRMASI CHECK-IN", 230) : btnCheckIn.Dock = DockStyle.Right
             scannerLayout.Controls.Add(txtCode, 0, 2)

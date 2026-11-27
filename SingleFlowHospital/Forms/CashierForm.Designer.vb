@@ -37,6 +37,7 @@ Namespace Forms
 
         Private Sub InitializeComponent()
             components = New ComponentModel.Container()
+            AutoScaleDimensions = New SizeF(96.0F, 96.0F)
             AutoScaleMode = AutoScaleMode.Dpi
             Icon = BrandAssets.HospitalIcon
             SuspendLayout()
@@ -46,6 +47,7 @@ Namespace Forms
             ForeColor = Theme.TextPrimary
 
             Dim root As New TableLayoutPanel() With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2, .BackColor = Theme.Background}
+            root.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
             root.RowStyles.Add(New RowStyle(SizeType.Absolute, 78.0F))
             root.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
 
@@ -64,7 +66,7 @@ Namespace Forms
             toolbarFlow.Controls.Add(btnRefresh)
             lblLastSync = New Label() With {
                 .Dock = DockStyle.Right,
-                .Width = 240,
+                .Width = 190,
                 .Text = "Belum disinkronkan",
                 .TextAlign = ContentAlignment.MiddleRight,
                 .Font = Theme.FontSmall,
@@ -74,14 +76,22 @@ Namespace Forms
             toolbar.Controls.Add(toolbarFlow)
 
             Dim split As New SplitContainer() With {
+                .Size = New Size(700, 300),
+                .MinimumSize = New Size(0, 300),
                 .Dock = DockStyle.Fill,
                 .Orientation = Orientation.Vertical,
-                .SplitterDistance = 510,
+                .SplitterDistance = 320,
                 .SplitterWidth = 8,
                 .BackColor = Theme.Background,
-                .Panel1MinSize = 400,
-                .Panel2MinSize = 500
+                .Panel1MinSize = 300,
+                .Panel2MinSize = 360
             }
+            AddHandler split.SizeChanged,
+                Sub(sender, e)
+                    Dim maxDistance = split.ClientSize.Width - split.Panel2MinSize - split.SplitterWidth
+                    If maxDistance < split.Panel1MinSize Then Return
+                    split.SplitterDistance = Math.Clamp(CInt(split.ClientSize.Width * 0.34), split.Panel1MinSize, maxDistance)
+                End Sub
 
             Dim queueCard As New Panel() With {.Dock = DockStyle.Fill, .BackColor = Theme.Surface, .Padding = New Padding(16)}
             Dim queueHeader As New Panel() With {.Dock = DockStyle.Top, .Height = 56}
@@ -98,7 +108,7 @@ Namespace Forms
             split.Panel1.Controls.Add(queueCard)
 
             Dim invoiceCard As New Panel() With {.Dock = DockStyle.Fill, .BackColor = Theme.Surface, .Padding = New Padding(22)}
-            Dim patientHeader As New Panel() With {.Dock = DockStyle.Top, .Height = 86}
+            Dim patientHeader As New Panel() With {.Dock = DockStyle.Top, .Height = 70}
             lblPatientHeader = New Label() With {.Text = "Belum ada pasien dipilih", .Dock = DockStyle.Top, .Height = 34, .Font = Theme.FontSubtitle, .TextAlign = ContentAlignment.MiddleLeft}
             lblPatientDetail = New Label() With {.Text = "Pilih pasien untuk menghitung tagihan.", .Dock = DockStyle.Fill, .ForeColor = Theme.TextSecondary, .TextAlign = ContentAlignment.TopLeft}
             patientHeader.Controls.Add(lblPatientDetail)
@@ -108,7 +118,7 @@ Namespace Forms
                 .Dock = DockStyle.Top,
                 .ColumnCount = 2,
                 .RowCount = 7,
-                .Height = 274,
+                .Height = 228,
                 .BackColor = Theme.Surface,
                 .Padding = New Padding(0, 8, 0, 8)
             }
@@ -136,7 +146,7 @@ Namespace Forms
                 .Dock = DockStyle.Top,
                 .ColumnCount = 2,
                 .RowCount = 3,
-                .Height = 152,
+                .Height = 144,
                 .Padding = New Padding(0, 12, 0, 0)
             }
             paymentPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 170.0F))
@@ -151,16 +161,16 @@ Namespace Forms
             txtAmountPaid.Dock = DockStyle.Fill
             txtAmountPaid.TextAlign = HorizontalAlignment.Right
             lblChange = New Label() With {.Text = "Rp0", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleRight, .Font = Theme.FontBodyBold, .ForeColor = Theme.Success}
-            paymentPanel.Controls.Add(UiFactory.CreateLabel("Metode pembayaran", True), 0, 0)
+            paymentPanel.Controls.Add(UiFactory.CreateLabel("Metode", True), 0, 0)
             paymentPanel.Controls.Add(cboPaymentMethod, 1, 0)
-            paymentPanel.Controls.Add(UiFactory.CreateLabel("Jumlah dibayar", True), 0, 1)
+            paymentPanel.Controls.Add(UiFactory.CreateLabel("Dibayar", True), 0, 1)
             paymentPanel.Controls.Add(txtAmountPaid, 1, 1)
             paymentPanel.Controls.Add(UiFactory.CreateLabel("Kembalian", True), 0, 2)
             paymentPanel.Controls.Add(lblChange, 1, 2)
 
             Dim actionPanel As New FlowLayoutPanel() With {
                 .Dock = DockStyle.Bottom,
-                .Height = 60,
+                .Height = 58,
                 .FlowDirection = FlowDirection.RightToLeft,
                 .WrapContents = False,
                 .Padding = New Padding(0, 12, 0, 0)

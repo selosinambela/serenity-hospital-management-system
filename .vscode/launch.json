@@ -1,0 +1,15 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Serenity Hospital",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Serenity: build",
+      "program": "${workspaceFolder}/SingleFlowHospital/bin/Release/net10.0-windows/SingleFlowHospital.dll",
+      "cwd": "${workspaceFolder}/SingleFlowHospital",
+      "console": "internalConsole",
+      "stopAtEntry": false
+    }
+  ]
+}

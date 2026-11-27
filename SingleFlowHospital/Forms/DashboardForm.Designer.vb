@@ -28,6 +28,7 @@ Namespace Forms
 
         Private Sub InitializeComponent()
             components = New ComponentModel.Container()
+            AutoScaleDimensions = New SizeF(96.0F, 96.0F)
             AutoScaleMode = AutoScaleMode.Dpi
             Icon = BrandAssets.HospitalIcon
             SuspendLayout()
@@ -36,14 +37,14 @@ Namespace Forms
             Padding = New Padding(6)
 
             Dim root As New TableLayoutPanel() With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 4}
-            root.RowStyles.Add(New RowStyle(SizeType.Absolute, 58))
+            root.RowStyles.Add(New RowStyle(SizeType.AutoSize))
             root.RowStyles.Add(New RowStyle(SizeType.Absolute, 145))
             root.RowStyles.Add(New RowStyle(SizeType.Absolute, 42))
             root.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
 
-            Dim filters As New FlowLayoutPanel() With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False, .Padding = New Padding(0, 7, 0, 5)}
+            Dim filters As New FlowLayoutPanel() With {.Dock = DockStyle.Fill, .AutoSize = True, .FlowDirection = FlowDirection.LeftToRight, .WrapContents = True, .Padding = New Padding(0, 7, 0, 5)}
             filters.Controls.Add(UiFactory.CreateLabel("Tanggal", True))
-            dtpDate = New DateTimePicker() With {.Format = DateTimePickerFormat.Custom, .CustomFormat = "dd MMMM yyyy", .Width = 180, .Height = 34, .Font = Theme.FontBody}
+            dtpDate = New DateTimePicker() With {.Format = DateTimePickerFormat.Custom, .CustomFormat = "dd MMMM yyyy", .Width = 240, .Height = 34, .Font = Theme.FontBody}
             filters.Controls.Add(dtpDate)
             filters.Controls.Add(UiFactory.CreateLabel("Poliklinik", True))
             cboClinic = UiFactory.CreateComboBox() : cboClinic.Width = 250
@@ -65,6 +66,30 @@ Namespace Forms
             cards.Controls.Add(cardQuota, 1, 0)
             cards.Controls.Add(cardQueue, 2, 0)
             cards.Controls.Add(cardRevenue, 3, 0)
+            Dim compactCards As Boolean? = Nothing
+            AddHandler root.SizeChanged,
+                Sub(sender, e)
+                    Dim compact = root.ClientSize.Width < 1120
+                    If compactCards.HasValue AndAlso compactCards.Value = compact Then Return
+                    compactCards = compact
+                    cards.SuspendLayout()
+                    cards.ColumnCount = If(compact, 2, 4)
+                    cards.RowCount = If(compact, 2, 1)
+                    cards.ColumnStyles.Clear()
+                    cards.RowStyles.Clear()
+                    For index = 1 To cards.ColumnCount
+                        cards.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F / cards.ColumnCount))
+                    Next
+                    For index = 1 To cards.RowCount
+                        cards.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F / cards.RowCount))
+                    Next
+                    Dim items As Control() = {cardPatients, cardQuota, cardQueue, cardRevenue}
+                    For index = 0 To items.Length - 1
+                        cards.SetCellPosition(items(index), New TableLayoutPanelCellPosition(index Mod cards.ColumnCount, index \ cards.ColumnCount))
+                    Next
+                    root.RowStyles(1).Height = If(compact, 280.0F, 145.0F)
+                    cards.ResumeLayout(True)
+                End Sub
 
             Dim sectionTitle As New Label() With {.Text = "Aktivitas Pendaftaran Terbaru", .Dock = DockStyle.Fill, .Font = Theme.FontSubtitle, .ForeColor = Theme.TextPrimary, .TextAlign = ContentAlignment.MiddleLeft}
             dgvRecent = UiFactory.CreateGrid()

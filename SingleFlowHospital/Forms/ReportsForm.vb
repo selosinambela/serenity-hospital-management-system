@@ -35,6 +35,7 @@ Namespace Forms
             Try
                 If Not clinicsLoaded Then
                     Dim clinics = Await ServiceHub.MasterData.GetClinicsAsync(False)
+                    If IsDisposed OrElse Disposing Then Return
                     UiFactory.FillComboFromTable(cboClinic, clinics, "name", "id", True)
                     clinicsLoaded = True
                 End If
@@ -44,6 +45,7 @@ Namespace Forms
                 Else
                     reportTable = Await ServiceHub.Reports.GetRegistrationReportAsync(dtpFrom.Value.Date, dtpTo.Value.Date, clinicId)
                 End If
+                If IsDisposed OrElse Disposing Then Return
                 dgvReport.DataSource = reportTable
                 UiFactory.HideTechnicalColumns(dgvReport)
                 ConfigureColumns()
@@ -77,7 +79,7 @@ Namespace Forms
 
         Private Sub ApplySearch()
             If reportTable Is Nothing Then Return
-            Dim term = txtSearch.Text.Trim().Replace("'", "''")
+            Dim term = UiFactory.EscapeFilterText(txtSearch.Text.Trim())
             Dim view = reportTable.DefaultView
             If term.Length = 0 Then
                 view.RowFilter = String.Empty

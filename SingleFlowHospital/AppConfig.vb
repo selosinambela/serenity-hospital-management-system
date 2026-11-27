@@ -10,8 +10,8 @@ Public NotInheritable Class AppConfig
 
     ' Hanya Project URL dan publishable key yang boleh dipakai di aplikasi desktop.
     ' Konfigurasi lokal disimpan sebagai environment variable, bukan di source code.
-    Private Const SupabaseUrlPlaceholder As String = "https://YOUR_PROJECT_REF.supabase.co"
-    Private Const SupabasePublishableKeyPlaceholder As String = "sb_publishable_REPLACE_WITH_YOUR_KEY"
+    Private Const SupabaseUrlPlaceholder As String = "https://lhfmztfqaaqhmunqwlva.supabase.co"
+    Private Const SupabasePublishableKeyPlaceholder As String = "sb_publishable_4K50cOrv5aIg-Qu6FRKrGQ_7_V3NMGK"
 
     Public Const ApplicationName As String = "Serenity Hospital - Single Flow HIS"
     Public Const HospitalName As String = "RS Serenity Medika"

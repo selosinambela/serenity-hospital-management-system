@@ -12,7 +12,7 @@ Namespace Helpers
         Public Shared Function CreatePrimaryButton(text As String, Optional width As Integer = 130) As Button
             Dim button As New Button() With {
                 .Text = text,
-                .Width = width,
+                .Width = Math.Max(width, TextRenderer.MeasureText(text, Theme.FontBodyBold).Width + 24),
                 .Height = 42,
                 .BackColor = Theme.Primary,
                 .ForeColor = Color.White,
@@ -29,7 +29,7 @@ Namespace Helpers
         Public Shared Function CreateSecondaryButton(text As String, Optional width As Integer = 120) As Button
             Dim button As New Button() With {
                 .Text = text,
-                .Width = width,
+                .Width = Math.Max(width, TextRenderer.MeasureText(text, Theme.FontBodyBold).Width + 24),
                 .Height = 42,
                 .BackColor = Theme.Selection,
                 .ForeColor = Theme.PrimaryDark,
@@ -118,10 +118,11 @@ Namespace Helpers
                 .Font = Theme.FontTableBold,
                 .SelectionBackColor = Theme.PrimaryDark,
                 .Alignment = DataGridViewContentAlignment.MiddleLeft,
+                .WrapMode = DataGridViewTriState.True,
                 .Padding = New Padding(5)
             }
             grid.ColumnHeadersHeight = 46
-            grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing
+            grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize
             grid.DefaultCellStyle = New DataGridViewCellStyle() With {
                 .BackColor = Theme.Surface,
                 .ForeColor = Theme.TextPrimary,
@@ -136,6 +137,7 @@ Namespace Helpers
             grid.ReadOnly = True
             grid.RowHeadersVisible = False
             grid.RowTemplate.Height = 40
+            grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders
             grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect
         End Sub
 
@@ -163,16 +165,32 @@ Namespace Helpers
             Next
         End Sub
 
+        Public Shared Sub ShowColumns(grid As DataGridView, ParamArray names As String())
+            For Each column As DataGridViewColumn In grid.Columns
+                column.Visible = Array.IndexOf(names, column.Name) >= 0
+                Select Case column.Name
+                    Case "Name" : column.HeaderText = "Nama"
+                    Case "Quantity" : column.HeaderText = "Jumlah"
+                    Case "UnitPrice" : column.HeaderText = "Harga satuan"
+                    Case "Subtotal" : column.HeaderText = "Subtotal"
+                    Case "Dosage" : column.HeaderText = "Dosis"
+                    Case "Frequency" : column.HeaderText = "Frekuensi"
+                    Case "DurationDays" : column.HeaderText = "Hari"
+                End Select
+            Next
+        End Sub
+
         Public Shared Sub SetBusy(owner As Control, busy As Boolean, Optional message As String = "Memproses...")
             owner.Cursor = If(busy, Cursors.WaitCursor, Cursors.Default)
             owner.Enabled = Not busy
             If TypeOf owner Is Form Then
                 DirectCast(owner, Form).Text = If(busy, message & " - " & AppConfig.ApplicationName, AppConfig.ApplicationName)
             End If
-            Application.DoEvents()
         End Sub
 
         Public Shared Sub ShowError(owner As IWin32Window, ex As Exception)
+            Dim control = TryCast(owner, Control)
+            If control IsNot Nothing AndAlso (control.IsDisposed OrElse control.Disposing) Then Return
             MessageBox.Show(owner, ex.Message, "Operasi Gagal", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Sub
 
@@ -186,16 +204,37 @@ Namespace Helpers
 
         Public Shared Sub FillComboFromTable(combo As ComboBox, table As DataTable, displayMember As String, valueMember As String, Optional includeAll As Boolean = False)
             Dim copy = table.Copy()
+            ' JSON [] has no schema. Keep empty lookups usable, including the Semua option.
+            If copy.Rows.Count = 0 Then
+                If Not copy.Columns.Contains(displayMember) Then copy.Columns.Add(displayMember, GetType(String))
+                If Not copy.Columns.Contains(valueMember) Then copy.Columns.Add(valueMember, GetType(Object))
+            End If
             If includeAll Then
                 Dim row = copy.NewRow()
                 row(displayMember) = "Semua"
                 row(valueMember) = DBNull.Value
                 copy.Rows.InsertAt(row, 0)
             End If
-            combo.DataSource = copy
+            combo.DataSource = Nothing
             combo.DisplayMember = displayMember
             combo.ValueMember = valueMember
-            combo.SelectedIndex = If(copy.Rows.Count > 0, 0, -1)
+            combo.DataSource = copy
+            combo.SelectedIndex = If(combo.Items.Count > 0, 0, -1)
         End Sub
+
+        Public Shared Function EscapeFilterText(value As String) As String
+            Dim escaped As New System.Text.StringBuilder()
+            For Each character As Char In value
+                Select Case character
+                    Case "'"c : escaped.Append("''")
+                    Case "["c : escaped.Append("[[]")
+                    Case "]"c : escaped.Append("[]]")
+                    Case "*"c : escaped.Append("[*]")
+                    Case "%"c : escaped.Append("[%]")
+                    Case Else : escaped.Append(character)
+                End Select
+            Next
+            Return escaped.ToString()
+        End Function
     End Class
 End Namespace

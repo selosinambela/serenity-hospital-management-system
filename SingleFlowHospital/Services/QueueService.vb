@@ -57,8 +57,14 @@ Namespace Services
             Return client.RpcAsync(Of Boolean)("start_examination", New With {.p_registration_id = registrationId}, cancellationToken)
         End Function
 
+        Public Function GetActiveBoardAsync(serviceDate As Date, Optional cancellationToken As Threading.CancellationToken = Nothing) As Task(Of DataTable)
+            Dim query = "select=id,queue_label,flow_status,clinic_name&service_date=eq." & serviceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) &
+                "&flow_status=in.(MENUNGGU_LOKET,ANTREAN_POLI,SEDANG_DIPERIKSA,ANTREAN_APOTEK,MENUNGGU_KASIR)&order=registered_at.asc&limit=2000"
+            Return client.GetTableAsync("v_registration_queue", query, cancellationToken)
+        End Function
+
         Public Function GetQueueDisplayAsync(serviceDate As Date, Optional cancellationToken As Threading.CancellationToken = Nothing) As Task(Of DataTable)
-            Dim query = "select=*&service_date=eq." & serviceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) &
+            Dim query = "select=call_id,registration_id,unit_name,queue_label,counter_name,called_at&service_date=eq." & serviceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) &
                         "&order=called_at.desc&limit=60"
             Return client.GetTableAsync("v_queue_display", query, cancellationToken)
         End Function

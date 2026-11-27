@@ -28,14 +28,15 @@ Namespace Forms
 
         Private Sub InitializeComponent()
             components = New ComponentModel.Container()
+            AutoScaleDimensions = New SizeF(96.0F, 96.0F)
             AutoScaleMode = AutoScaleMode.Dpi
             Icon = BrandAssets.HospitalIcon
             BackColor = Theme.Background
             Font = Theme.FontBody
             Padding = New Padding(8)
             Dim root As New TableLayoutPanel() With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3}
-            root.RowStyles.Add(New RowStyle(SizeType.Absolute, 75))
-            root.RowStyles.Add(New RowStyle(SizeType.Absolute, 58))
+            root.RowStyles.Add(New RowStyle(SizeType.Absolute, 90))
+            root.RowStyles.Add(New RowStyle(SizeType.AutoSize))
             root.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
 
             Dim filters As New TableLayoutPanel() With {.Dock = DockStyle.Fill, .ColumnCount = 8, .RowCount = 2, .Padding = New Padding(0, 3, 0, 3)}
@@ -47,6 +48,8 @@ Namespace Forms
             filters.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
             filters.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 1))
             filters.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 1))
+            filters.RowStyles.Add(New RowStyle(SizeType.Absolute, 26))
+            filters.RowStyles.Add(New RowStyle(SizeType.Absolute, 48))
             filters.Controls.Add(UiFactory.CreateLabel("Unit", True), 0, 0)
             filters.Controls.Add(UiFactory.CreateLabel("Poliklinik", True), 1, 0)
             filters.Controls.Add(UiFactory.CreateLabel("Tanggal", True), 2, 0)
@@ -62,7 +65,7 @@ Namespace Forms
             filters.Controls.Add(txtCounter, 3, 1)
             filters.Controls.Add(btnRefresh, 4, 1)
 
-            Dim actions As New FlowLayoutPanel() With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False, .Padding = New Padding(0, 8, 0, 5)}
+            Dim actions As New FlowLayoutPanel() With {.Dock = DockStyle.Fill, .AutoSize = True, .FlowDirection = FlowDirection.LeftToRight, .WrapContents = True, .Padding = New Padding(0, 8, 0, 5)}
             btnCallNext = UiFactory.CreatePrimaryButton("Panggil Berikutnya", 160)
             btnCallSelected = UiFactory.CreateSecondaryButton("Panggil Terpilih", 150)
             btnAdvance = UiFactory.CreatePrimaryButton("Proses Terpilih", 160)

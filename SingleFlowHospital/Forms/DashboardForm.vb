@@ -15,6 +15,7 @@ Namespace Forms
 
         Public Sub New()
             InitializeComponent()
+            components.Add(syncTimer)
             dtpDate.Value = Date.Today
             AddHandler syncTimer.Tick, AddressOf SyncTimerTick
             syncTimer.Start()
@@ -40,12 +41,14 @@ Namespace Forms
             Try
                 If Not clinicsLoaded Then
                     Dim clinics = Await ServiceHub.MasterData.GetClinicsAsync(True)
+                    If IsDisposed OrElse Disposing Then Return
                     UiFactory.FillComboFromTable(cboClinic, clinics, "name", "id", True)
                     clinicsLoaded = True
                 End If
                 Dim clinicId = SelectedClinicId()
                 Dim summary = Await ServiceHub.Dashboard.GetSummaryAsync(dtpDate.Value.Date, clinicId)
                 Dim recent = Await ServiceHub.Dashboard.GetRecentRegistrationsAsync(dtpDate.Value.Date, clinicId)
+                If IsDisposed OrElse Disposing Then Return
                 cardPatients.MetricValue = summary.TotalPatients.ToString("N0")
                 cardQuota.MetricValue = summary.RemainingQuota.ToString("N0")
                 cardQueue.MetricValue = summary.ActiveQueues.ToString("N0")
@@ -68,11 +71,20 @@ Namespace Forms
         End Function
 
         Private Async Sub btnRefresh_Click(sender As Object, e As EventArgs) Handles btnRefresh.Click
-            Await RefreshDataAsync()
+            Try
+                Await RefreshDataAsync()
+            Catch ex As Exception
+                UiFactory.ShowError(Me, ex)
+            End Try
         End Sub
 
         Private Async Sub FilterChanged(sender As Object, e As EventArgs) Handles dtpDate.ValueChanged, cboClinic.SelectionChangeCommitted
-            Await RefreshDataAsync()
+            If Not IsHandleCreated Then Return
+            Try
+                Await RefreshDataAsync()
+            Catch ex As Exception
+                UiFactory.ShowError(Me, ex)
+            End Try
         End Sub
 
         Protected Overrides Sub OnFormClosed(e As FormClosedEventArgs)

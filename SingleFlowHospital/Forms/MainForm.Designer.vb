@@ -33,12 +33,13 @@ Namespace Forms
 
         Private Sub InitializeComponent()
             components = New ComponentModel.Container()
+            AutoScaleDimensions = New SizeF(96.0F, 96.0F)
             AutoScaleMode = AutoScaleMode.Dpi
             Icon = BrandAssets.HospitalIcon
             SuspendLayout()
             Text = AppConfig.ApplicationName
             WindowState = FormWindowState.Maximized
-            MinimumSize = New Size(1180, 720)
+            MinimumSize = New Size(980, 620)
             BackColor = Theme.Background
             Font = Theme.FontBody
             StartPosition = FormStartPosition.CenterScreen
@@ -46,7 +47,7 @@ Namespace Forms
             Dim sidebar As New Panel() With {.Dock = DockStyle.Left, .Width = 280, .BackColor = Theme.Primary, .Padding = New Padding(16, 20, 16, 18)}
             Dim brand As New Panel() With {
                 .Dock = DockStyle.Top,
-                .Height = 68,
+                .Height = 82,
                 .BackColor = Theme.Primary
             }
             Dim brandLogo As New PictureBox() With {
@@ -56,7 +57,8 @@ Namespace Forms
                 .SizeMode = PictureBoxSizeMode.Zoom
             }
             Dim brandTitle As New Label() With {
-                .Text = "SERENITY HIS",
+                .Name = "lblHospitalBrand",
+                .Text = "SERENITY" & Environment.NewLine & "HOSPITAL",
                 .Dock = DockStyle.Fill,
                 .Font = Theme.FontSubtitle,
                 .ForeColor = Color.White,
@@ -67,7 +69,7 @@ Namespace Forms
             Dim tagline As New Label() With {
                 .Text = "Single-Flow Hospital System",
                 .Dock = DockStyle.Top,
-                .Height = 34,
+                .Height = 44,
                 .Font = Theme.FontSmall,
                 .ForeColor = Color.FromArgb(230, Color.White),
                 .Padding = New Padding(11, 0, 0, 0)
@@ -90,6 +92,15 @@ Namespace Forms
             btnReports = CreateNavButton("▤  Laporan")
             btnQueueDisplay = CreateNavButton("▣  Layar Panggilan")
             navPanel.Controls.AddRange(New Control() {btnDashboard, btnRegistration, btnCheckIn, btnQueue, btnMedical, btnPharmacy, btnCashier, btnMaster, btnReports, btnQueueDisplay})
+            AddHandler navPanel.ClientSizeChanged,
+                Sub(sender, e)
+                    For Each item As Control In navPanel.Controls
+                        item.Width = Math.Max(80, navPanel.ClientSize.Width - navPanel.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - item.Margin.Horizontal - 2)
+                        Dim textSize = TextRenderer.MeasureText(item.Text, item.Font,
+                            New Size(Math.Max(1, item.Width - item.Padding.Horizontal - 12), Integer.MaxValue), TextFormatFlags.WordBreak)
+                        item.Height = Math.Max(44, textSize.Height + 12)
+                    Next
+                End Sub
 
             Dim userPanel As New Panel() With {.Dock = DockStyle.Bottom, .Height = 112, .BackColor = Theme.PrimaryDark, .Padding = New Padding(14, 12, 14, 10)}
             lblUser = New Label() With {.Dock = DockStyle.Top, .Height = 30, .Font = Theme.FontBodyBold, .ForeColor = Color.White, .TextAlign = ContentAlignment.MiddleLeft}
@@ -132,6 +143,10 @@ Namespace Forms
             }
             header.Controls.Add(lblPageTitle)
             header.Controls.Add(clockLabel)
+            Dim toggleMenu = UiFactory.CreateSecondaryButton("Menu", 90)
+            toggleMenu.Dock = DockStyle.Left
+            AddHandler toggleMenu.Click, Sub(sender, e) sidebar.Visible = Not sidebar.Visible
+            header.Controls.Add(toggleMenu)
             pnlContent = New Panel() With {.Dock = DockStyle.Fill, .BackColor = Theme.Background, .Padding = New Padding(20)}
             mainArea.Controls.Add(pnlContent)
             mainArea.Controls.Add(header)

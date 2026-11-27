@@ -25,7 +25,7 @@ Friend Module Program
             Application.Run(New LoginForm())
         Catch ex As Exception
             MessageBox.Show(ex.Message & Environment.NewLine & Environment.NewLine &
-                            "Isi Project URL dan Publishable Key pada AppConfig.vb, lalu jalankan schema_dan_seed.sql di Supabase.",
+                            "Periksa SFH_SUPABASE_URL dan SFH_SUPABASE_PUBLISHABLE_KEY pada environment Windows, serta koneksi jaringan. Jangan menjalankan ulang skrip schema pada database yang sudah berisi data. Lihat README untuk setup atau migrasi.",
                             "Konfigurasi Belum Siap", MessageBoxButtons.OK, MessageBoxIcon.Error)
         Finally
             ServiceHub.Dispose()
