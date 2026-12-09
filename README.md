@@ -1,8 +1,31 @@
 # Serenity Hospital
 
+<p align="center">
+  <img src="SingleFlowHospital/Assets/HospitalLogo.png" alt="Logo Serenity Hospital" width="128">
+</p>
+
 **Satu alur pelayanan pasien—dari pendaftaran sampai selesai, tanpa input berulang.**
 
 Serenity Hospital adalah aplikasi desktop Windows untuk membantu rumah sakit atau klinik mengelola pendaftaran, antrean, pemeriksaan, resep, dan pembayaran. Aplikasi dibuat dengan VB.NET Windows Forms dan menggunakan Supabase PostgreSQL.
+
+**Platform:** Windows · **Runtime:** .NET 10 · **UI:** Windows Forms · **Database:** Supabase PostgreSQL
+
+Nama produk adalah **Serenity Hospital**; nama solution, project, dan namespace tetap **SingleFlowHospital**.
+
+**Navigasi:** [Fitur](#fitur-utama) · [Alur pasien](#alur-pasien) · [Instalasi](#mulai-menjalankan) · [Pengujian](#pengujian-untuk-pengembang) · [Troubleshooting](#troubleshooting) · [Dokumentasi](#dokumentasi-lanjutan)
+
+## Fitur utama
+
+| Modul | Kemampuan |
+|---|---|
+| Pendaftaran & check-in | Mendaftarkan pasien, memilih jadwal dokter, dan check-in dengan kode registrasi atau QR |
+| Antrean digital | Mengelola antrean per unit, memanggil pasien dengan suara, dan menampilkan informasi antrean di layar publik |
+| Rekam Medis Elektronik (RME) | Mencatat keluhan, diagnosis, tanda vital, tindakan, dan resep dalam alur pemeriksaan |
+| Apotek | Memproses resep, menyerahkan obat, dan mengelola stok |
+| Kasir | Mengelola tagihan, pembayaran, dan pencetakan bukti layanan |
+| Administrasi | Mengelola master data, pengguna, laporan, dan jejak audit sesuai hak akses |
+
+> **Batas integrasi:** pengecekan BPJS masih berupa simulasi lokal. Sinkronisasi antrean menggunakan polling, bukan Supabase Realtime. Lihat [keamanan dan batasan](#keamanan-dan-batasan) sebelum merencanakan penggunaan produksi.
 
 ## Alur pasien
 
@@ -42,9 +65,20 @@ Menu mengikuti peran pengguna, dan database juga memeriksa hak akses pada operas
 
 ### Yang diperlukan
 
-- Windows dengan .NET 10 SDK, atau Visual Studio dengan workload **.NET Desktop Development**.
+- Windows dengan **.NET 10 SDK**. Untuk Visual Studio, gunakan versi yang mendukung .NET 10 dengan workload **.NET Desktop Development**.
 - Proyek Supabase baru atau database khusus pengujian.
 - Project URL dan **publishable key** Supabase (`sb_publishable_...`). Jangan gunakan secret key atau `service_role` key di aplikasi desktop.
+- Akses jaringan ke NuGet untuk restore paket dan ke proyek Supabase saat menjalankan aplikasi.
+
+### Ambil source code
+
+```powershell
+git clone https://github.com/selosinambela/serenity-hospital-management-system.git
+cd serenity-hospital-management-system
+dotnet --list-sdks
+```
+
+Pastikan daftar SDK memuat versi `10.0.x`. Jika menggunakan arsip ZIP, ekstrak lalu buka terminal di folder yang berisi [`SingleFlowHospital.slnx`](SingleFlowHospital.slnx). Semua perintah berikut dijalankan dari folder tersebut.
 
 ### Siapkan database baru
 
@@ -70,7 +104,9 @@ $env:SFH_SUPABASE_URL = 'https://PROJECT_REF.supabase.co'
 $env:SFH_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_YOUR_KEY'
 ```
 
-Jangan menaruh nilai asli pada [`SingleFlowHospital/AppConfig.vb`](SingleFlowHospital/AppConfig.vb) atau file yang di-commit. Untuk Visual Studio, atur environment variable pada akun Windows lalu buka ulang Visual Studio.
+Environment variable di atas hanya berlaku pada sesi PowerShell tersebut; jalankan aplikasi dari terminal yang sama. Variabel ini mengambil prioritas atas nilai fallback di [`SingleFlowHospital/AppConfig.vb`](SingleFlowHospital/AppConfig.vb), sehingga instalasi menggunakan proyek Supabase milik Anda sendiri.
+
+Jangan menaruh nilai asli pada source code atau file yang di-commit. Untuk Visual Studio atau F5 di VS Code, atur environment variable pada akun Windows lalu buka ulang editor agar konfigurasi terbaca.
 
 ### Build dan jalankan
 
@@ -84,6 +120,17 @@ Masuk menggunakan akun dan password yang dibuat oleh skrip SQL; aplikasi tidak m
 
 Di Visual Studio, buka solution dan pilih project aplikasi sebagai startup project. Di VS Code, pasang dukungan debugger .NET/C#, jalankan task **Serenity: build**, lalu pilih **Serenity Hospital** di Run and Debug (F5). Environment variable dibaca dari Windows dan tidak disimpan ke repository.
 
+### Verifikasi instalasi
+
+Gunakan data pasien sintetis pada database uji untuk memeriksa alur berikut:
+
+1. Login menggunakan akun awal yang dibuat SQL, lalu pastikan menu sesuai dengan perannya.
+2. Daftarkan pasien, lakukan check-in, dan pastikan pasien muncul pada antrean poli yang tepat.
+3. Mulai pemeriksaan dan isi RME. Coba satu kunjungan dengan resep dan satu tanpa resep.
+4. Pastikan kunjungan dengan resep menuju Apotek, sedangkan kunjungan tanpa resep langsung menuju Kasir.
+5. Selesaikan penyerahan obat bila ada, proses pembayaran, lalu periksa bukti layanan.
+6. Uji layar panggilan, audio, dan printer pada perangkat yang akan digunakan.
+
 ## Pengujian untuk pengembang
 
 ```powershell
@@ -94,6 +141,26 @@ dotnet run --project Tests/WorkflowSmoke/WorkflowSmoke.csproj --artifacts-path T
 Uji UI memakai respons HTTP sintetis dan tidak memerlukan koneksi jaringan. Uji database memerlukan PostgreSQL 18 lokal (gunakan parameter `-PostgresBin` bila perlu). Uji tersebut membuat database sementara yang hanya menerima koneksi lokal, memakai data sintetis, lalu menghentikannya. Artefak disimpan di `obj` yang diabaikan Git.
 
 Cakupan pengujian termasuk login salah, alur dengan/tanpa resep dan BPJS, stok, transaksi berulang, pemanggilan bersamaan, pembayaran, hak akses, sinkronisasi, serta layout RME pada beberapa ukuran layar dan DPI. Uji lokal tidak menggantikan uji penerimaan dengan konfigurasi Supabase, printer, dan audio rumah sakit.
+
+Jika PostgreSQL terpasang di lokasi lain, sesuaikan direktori binari:
+
+```powershell
+& ./Tests/DatabaseSmoke/Run.ps1 -PostgresBin 'D:\PostgreSQL\18\bin'
+```
+
+## Troubleshooting
+
+| Gejala | Langkah pemeriksaan |
+|---|---|
+| `dotnet` tidak ditemukan atau target .NET 10 tidak didukung | Pasang .NET 10 SDK, buka ulang terminal, lalu periksa `dotnet --list-sdks`. Runtime saja tidak cukup untuk build. |
+| Restore paket gagal | Periksa akses ke NuGet, koneksi internet, serta konfigurasi proxy, lalu ulangi `dotnet restore SingleFlowHospital.slnx`. |
+| Konfigurasi Supabase tidak valid atau aplikasi mengarah ke proyek yang salah | Atur kedua environment variable dengan Project URL HTTPS dan publishable key dari proyek yang sama. Buka ulang editor jika variabel diatur melalui Windows. |
+| Login ditolak | Gunakan username dan password dari hasil setup database proyek tersebut. Tidak ada password demo tetap; jangan menjalankan ulang schema/seed hanya untuk mereset password. |
+| Operasi database gagal setelah pembaruan aplikasi | Pastikan migrasi workflow telah diterapkan pada proyek yang digunakan. Pembaruan source code tidak otomatis memperbarui database. |
+| Layar antrean belum berubah | Tunggu interval polling sekitar 3 detik ditambah latensi jaringan. Jika ada peringatan sinkronisasi, periksa koneksi ke Supabase. |
+| Antrean berpindah tetapi tidak ada suara | Gunakan **Panggil Berikutnya** atau **Panggil Terpilih** dari Antrean Digital, lalu periksa volume dan perangkat output Windows. |
+| Tombol atau isian tidak terlihat pada layar kecil | Lipat sidebar melalui tombol **Menu** dan gunakan scrollbar area kerja. |
+| Uji database tidak menemukan `initdb.exe` atau `pg_ctl.exe` | Pastikan PostgreSQL 18 terpasang dan arahkan `-PostgresBin` ke folder binari yang benar. |
 
 ## Keamanan dan batasan
 
@@ -106,9 +173,21 @@ Cakupan pengujian termasuk login salah, alur dengan/tanpa resep dan BPJS, stok, 
 
 - [`SingleFlowHospital.slnx`](SingleFlowHospital.slnx) — solution.
 - [`SingleFlowHospital/SingleFlowHospital.vbproj`](SingleFlowHospital/SingleFlowHospital.vbproj) — project aplikasi.
-- `SingleFlowHospital/Forms/` — form dan dialog Windows Forms.
-- `SingleFlowHospital/Services/` — koneksi Supabase dan layanan bisnis.
-- `SingleFlowHospital/Models/` — model data dan hasil transaksi.
-- `SingleFlowHospital/Helpers/` — tema, validasi, format, QR, cetak, dan utilitas UI.
+- [`SingleFlowHospital/Forms/`](SingleFlowHospital/Forms/) — form dan dialog Windows Forms.
+- [`SingleFlowHospital/Services/`](SingleFlowHospital/Services/) — koneksi Supabase dan layanan bisnis.
+- [`SingleFlowHospital/Models/`](SingleFlowHospital/Models/) — model data dan hasil transaksi.
+- [`SingleFlowHospital/Helpers/`](SingleFlowHospital/Helpers/) — tema, validasi, format, QR, cetak, dan utilitas UI.
 - [`Database/schema_dan_seed.sql`](Database/schema_dan_seed.sql) — skema dan data awal database.
-- `Docs/` — panduan instalasi, operasional, dan arsitektur database.
+- [`Database/migrations/`](Database/migrations/) — migrasi untuk database yang sudah digunakan.
+- [`Tests/`](Tests/) — smoke test workflow UI dan regresi database.
+- [`Docs/`](Docs/) — panduan instalasi, operasional, dan arsitektur database.
+
+## Dokumentasi lanjutan
+
+| Panduan | Isi |
+|---|---|
+| [Instalasi dan konfigurasi](Docs/PANDUAN_INSTALASI.md) | Persiapan lingkungan, database, konfigurasi aplikasi, dan pertimbangan produksi |
+| [Operasional](Docs/PANDUAN_OPERASIONAL.md) | Panduan penggunaan modul dan alur pelayanan |
+| [Arsitektur database](Docs/ARSITEKTUR_DATABASE.md) | Struktur dan rancangan database aplikasi |
+
+Saat melaporkan kendala, sertakan langkah reproduksi, peran pengguna, versi SDK, dan pesan error yang sudah disamarkan. Jangan sertakan password, token sesi, atau data pasien nyata.
