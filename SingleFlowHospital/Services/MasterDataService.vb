@@ -14,15 +14,15 @@ Namespace Services
         End Sub
 
         Public Function GetClinicsAsync(Optional activeOnly As Boolean = False, Optional cancellationToken As Threading.CancellationToken = Nothing) As Task(Of DataTable)
-            Dim query = "select=*&order=name.asc&limit=1000"
+            Dim query = "select=*&order=name.asc,id.asc&limit=1000"
             If activeOnly Then query &= "&active=eq.true"
-            Return client.GetTableAsync("poliklinik", query, cancellationToken)
+            Return GetAllAsync("poliklinik", query, cancellationToken)
         End Function
 
         Public Function GetDoctorsAsync(Optional activeOnly As Boolean = False, Optional cancellationToken As Threading.CancellationToken = Nothing) As Task(Of DataTable)
-            Dim query = "select=*&order=full_name.asc&limit=1000"
+            Dim query = "select=*&order=full_name.asc,id.asc&limit=1000"
             If activeOnly Then query &= "&active=eq.true"
-            Return client.GetTableAsync("v_doctor_master", query, cancellationToken)
+            Return GetAllAsync("v_doctor_master", query, cancellationToken)
         End Function
 
         Public Function GetSchedulesAsync(fromDate As Date, toDate As Date, Optional activeOnly As Boolean = False,
@@ -35,23 +35,23 @@ Namespace Services
         End Function
 
         Public Function GetPatientsAsync(Optional cancellationToken As Threading.CancellationToken = Nothing) As Task(Of DataTable)
-            Return client.GetTableAsync("pasien", "select=*&order=full_name.asc&limit=2000", cancellationToken)
+            Return GetAllAsync("pasien", "select=*&order=full_name.asc,id.asc", cancellationToken)
         End Function
 
         Public Function GetMedicinesAsync(Optional activeOnly As Boolean = False, Optional cancellationToken As Threading.CancellationToken = Nothing) As Task(Of DataTable)
-            Dim query = "select=*&order=name.asc&limit=2000"
+            Dim query = "select=*&order=name.asc,id.asc&limit=1000"
             If activeOnly Then query &= "&active=eq.true"
-            Return client.GetTableAsync("obat", query, cancellationToken)
+            Return GetAllAsync("obat", query, cancellationToken)
         End Function
 
         Public Function GetMedicalActionsAsync(Optional activeOnly As Boolean = False, Optional cancellationToken As Threading.CancellationToken = Nothing) As Task(Of DataTable)
-            Dim query = "select=*&order=name.asc&limit=1000"
+            Dim query = "select=*&order=name.asc,id.asc&limit=1000"
             If activeOnly Then query &= "&active=eq.true"
-            Return client.GetTableAsync("tindakan_medis", query, cancellationToken)
+            Return GetAllAsync("tindakan_medis", query, cancellationToken)
         End Function
 
         Public Function GetUsersAsync(Optional cancellationToken As Threading.CancellationToken = Nothing) As Task(Of DataTable)
-            Return client.GetTableAsync("v_users_safe", "select=*&order=full_name.asc&limit=1000", cancellationToken)
+            Return GetAllAsync("v_users_safe", "select=*&order=full_name.asc,id.asc", cancellationToken)
         End Function
 
         Public Async Function GetEntityTableAsync(kind As MasterEntityKind, Optional cancellationToken As Threading.CancellationToken = Nothing) As Task(Of DataTable)
@@ -61,7 +61,7 @@ Namespace Services
                 Case MasterEntityKind.Dokter
                     Return Await GetDoctorsAsync(False, cancellationToken)
                 Case MasterEntityKind.JadwalDokter
-                    Return Await GetSchedulesAsync(Date.Today.AddMonths(-1), Date.Today.AddMonths(6), False, cancellationToken)
+                    Return Await GetAllAsync("v_schedule_master", "select=*&order=schedule_date.asc,start_time.asc,id.asc", cancellationToken)
                 Case MasterEntityKind.Pasien
                     Return Await GetPatientsAsync(cancellationToken)
                 Case MasterEntityKind.Obat
@@ -87,7 +87,10 @@ Namespace Services
                     {"p_dokter_id", GetNullableGuid(values, "dokter_id")},
                     {"p_active", GetValue(values, "active", True)}
                 }
-                Return Await client.RpcAsync(Of Guid)("admin_save_user", payload, cancellationToken)
+                Dim savedUserId = Await client.RpcAsync(Of Guid)("admin_save_user", payload, cancellationToken)
+                If savedUserId = Guid.Empty Then Throw New InvalidOperationException("Database tidak mengembalikan ID pengguna yang disimpan.")
+                WorkflowEvents.Publish()
+                Return savedUserId
             End If
 
             Dim tableName = GetTableName(kind)
@@ -97,19 +100,36 @@ Namespace Services
             Else
                 result = Await client.InsertAsync(tableName, values, cancellationToken)
             End If
-            If result.Rows.Count = 0 OrElse Not result.Columns.Contains("id") Then Return id
             Dim parsed As Guid
-            If Guid.TryParse(Convert.ToString(result.Rows(0)("id"), CultureInfo.InvariantCulture), parsed) Then Return parsed
-            Return id
+            If result.Rows.Count <> 1 OrElse Not result.Columns.Contains("id") OrElse
+                Not Guid.TryParse(Convert.ToString(result.Rows(0)("id"), CultureInfo.InvariantCulture), parsed) OrElse parsed = Guid.Empty Then
+                Throw New InvalidOperationException("Database tidak mengonfirmasi data yang disimpan. Muat ulang daftar dan periksa sesi serta hak akses Anda.")
+            End If
+            WorkflowEvents.Publish()
+            Return parsed
         End Function
 
         Public Async Function DeleteEntityAsync(kind As MasterEntityKind, id As Guid,
                                                 Optional cancellationToken As Threading.CancellationToken = Nothing) As Task
             If kind = MasterEntityKind.Pengguna Then
                 Await client.RpcAsync(Of Boolean)("admin_delete_user", New With {.p_id = id}, cancellationToken)
+                WorkflowEvents.Publish()
                 Return
             End If
             Await client.DeleteAsync(GetTableName(kind), "id=eq." & id.ToString("D"), cancellationToken)
+            WorkflowEvents.Publish()
+        End Function
+
+        Private Async Function GetAllAsync(resource As String, query As String, cancellationToken As Threading.CancellationToken) As Task(Of DataTable)
+            Dim result As New DataTable()
+            Dim offset As Integer = 0
+            Do
+                Dim page = Await client.GetTableAsync(resource, query & "&offset=" & offset.ToString(CultureInfo.InvariantCulture), cancellationToken)
+                If page.Rows.Count = 0 Then Exit Do
+                result.Merge(page)
+                offset += page.Rows.Count
+            Loop
+            Return result
         End Function
 
         Private Shared Function GetTableName(kind As MasterEntityKind) As String

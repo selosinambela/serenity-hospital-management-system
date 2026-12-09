@@ -30,6 +30,7 @@ Menu mengikuti peran pengguna, dan database juga memeriksa hak akses pada operas
 
 ## Catatan penggunaan
 
+- **Master Data:** tombol **Simpan** menunggu konfirmasi database. Jika gagal, dialog tetap terbuka agar isian dapat diperbaiki. Setelah berhasil, pencarian dibersihkan dan daftar dimuat ulang dengan baris tersimpan dipilih. Dokter baru perlu jadwal aktif sebelum dapat dipilih untuk pendaftaran; obat aktif tersedia pada katalog resep. Akun apoteker dibuat melalui **Master Data → Pengguna** dengan peran **APOTEKER**.
 - **RME:** pilih pasien lalu tekan **Mulai pemeriksaan**. Keluhan dan diagnosis diperlukan; tanda vital serta catatan tambahan tersedia bila dibutuhkan. Tindakan dan obat baru masuk ke catatan setelah **Tambah tindakan** atau **Tambah obat** ditekan. Periksa dosis, frekuensi, durasi, dan jumlah sebelum menyelesaikan pemeriksaan.
 - **Perpindahan otomatis:** **Selesaikan pemeriksaan** menyimpan RME sekaligus memperbarui antrean. Pasien dengan resep menuju Apotek; tanpa resep langsung ke Kasir. Setelah obat diserahkan, antrean berlanjut ke Kasir.
 - **Layar panggilan:** perubahan pada komputer yang sama tampil setelah transaksi berhasil. Perubahan dari komputer lain diperiksa kira-kira setiap 3 detik (ditambah waktu jaringan); aplikasi menggunakan polling, bukan Supabase Realtime. Jika sinkronisasi gagal, aplikasi menampilkan peringatan.

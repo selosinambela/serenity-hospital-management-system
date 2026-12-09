@@ -26,6 +26,7 @@ internal static class Program
         ((HttpClient)httpField.GetValue(client)!).Dispose();
         httpField.SetValue(client, new HttpClient(new EmptyApi()) { BaseAddress = new Uri("https://example.invalid/") });
         ServiceHub.Session.Start(new SessionUser { Id = Guid.NewGuid(), Active = true, Role = "ADMIN_LOKET", Username = "test" });
+        MasterDataChecks.Run(Check);
         Check("Hospital branding fits", () =>
         {
             using var form = new MainForm { WindowState = FormWindowState.Normal, ClientSize = new Size(1280, 720) };
