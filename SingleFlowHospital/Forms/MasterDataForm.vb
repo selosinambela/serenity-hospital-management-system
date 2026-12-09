@@ -27,6 +27,7 @@ Namespace Forms
 
         Private currentTable As DataTable
         Private loading As Boolean
+        Private editing As Boolean
 
         Public Sub New()
             InitializeComponent()
@@ -122,7 +123,7 @@ Namespace Forms
             Select Case kind
                 Case MasterEntityKind.Poliklinik : Return "Kelola poli, prefix antrean, serta tarif dasar pendaftaran dan konsultasi."
                 Case MasterEntityKind.Dokter : Return "Kelola dokter, SIP, spesialisasi, poli, serta tarif konsultasi khusus."
-                Case MasterEntityKind.JadwalDokter : Return "Kelola jadwal harian dan kuota dokter. Data yang tampil mencakup satu bulan lalu sampai enam bulan ke depan."
+                Case MasterEntityKind.JadwalDokter : Return "Kelola seluruh jadwal harian dan kuota dokter. Gunakan pencarian untuk menyaring data."
                 Case MasterEntityKind.Pasien : Return "Kelola identitas pasien, nomor rekam medis, kontak, dan status BPJS."
                 Case MasterEntityKind.Obat : Return "Kelola katalog obat, stok minimum, stok berjalan, satuan, dan harga jual."
                 Case MasterEntityKind.TindakanMedis : Return "Kelola tindakan medis dan tarif yang otomatis masuk ke tagihan."
@@ -181,22 +182,43 @@ Namespace Forms
         End Sub
 
         Private Async Function OpenEditorAsync(existing As DataRow) As Task
+            If loading OrElse editing Then Return
+            editing = True
             Dim kind = SelectedKind
             Try
                 Dim clinicTask = ServiceHub.MasterData.GetClinicsAsync(False)
                 Dim doctorTask = ServiceHub.MasterData.GetDoctorsAsync(False)
                 Await Task.WhenAll(clinicTask, doctorTask)
                 If IsDisposed Then Return
-                Using dialog As New MasterEditorDialog(kind, existing, clinicTask.Result, doctorTask.Result)
+                Dim id As Guid? = Nothing
+                If existing IsNot Nothing Then id = ValidationHelper.ToGuid(existing("id"), "ID")
+                Dim savedId As Guid?
+                Using dialog As New MasterEditorDialog(kind, existing, clinicTask.Result, doctorTask.Result,
+                    Function(values) ServiceHub.MasterData.SaveEntityAsync(kind, id, values))
                     If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-                    Dim id As Guid? = Nothing
-                    If existing IsNot Nothing Then id = ValidationHelper.ToGuid(existing("id"), "ID")
-                    Await ServiceHub.MasterData.SaveEntityAsync(kind, id, dialog.Values)
+                    savedId = dialog.SavedId
                 End Using
-                MessageBox.Show(Me, "Data berhasil disimpan.", "Master Data", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                Await RefreshDataAsync()
+                txtSearch.Clear()
+                Try
+                    Await RefreshDataAsync()
+                    If IsDisposed Then Return
+                    For Each row As DataGridViewRow In dgvData.Rows
+                        Dim data = TryCast(row.DataBoundItem, DataRowView)
+                        If data IsNot Nothing AndAlso ValidationHelper.ToGuid(data("id"), "ID") = savedId Then
+                            dgvData.ClearSelection()
+                            row.Selected = True
+                            dgvData.FirstDisplayedScrollingRowIndex = row.Index
+                            Exit For
+                        End If
+                    Next
+                Catch ex As Exception
+                    MessageBox.Show(Me, "Data sudah tersimpan di database, tetapi daftar belum dapat dimuat ulang. Tekan Muat Ulang. " & ex.Message,
+                                    "Master Data", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                End Try
             Catch ex As Exception
                 UiFactory.ShowError(Me, ex)
+            Finally
+                editing = False
             End Try
         End Function
 

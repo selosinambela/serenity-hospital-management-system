@@ -15,13 +15,18 @@ Namespace Forms
         Private ReadOnly doctors As DataTable
         Private ReadOnly editors As New Dictionary(Of String, Control)(StringComparer.OrdinalIgnoreCase)
         Private ReadOnly definitions As New List(Of EditorFieldDefinition)()
+        Private ReadOnly persist As Func(Of IDictionary(Of String, Object), Task(Of Guid?))
+        Private saving As Boolean
+        Public ReadOnly Property SavedId As Guid?
 
-        Public Sub New(entityKind As MasterEntityKind, existingRow As DataRow, clinicTable As DataTable, doctorTable As DataTable)
+        Public Sub New(entityKind As MasterEntityKind, existingRow As DataRow, clinicTable As DataTable, doctorTable As DataTable,
+                       Optional saveAsync As Func(Of IDictionary(Of String, Object), Task(Of Guid?)) = Nothing)
             InitializeComponent()
             kind = entityKind
             existing = existingRow
             clinics = clinicTable
             doctors = doctorTable
+            persist = saveAsync
             lblTitle.Text = If(existing Is Nothing, "Tambah ", "Ubah ") & EntityTitle(kind)
             lblSubtitle.Text = If(existing Is Nothing,
                                   "Buat data baru. Kolom bertanda * wajib diisi.",
@@ -52,7 +57,7 @@ Namespace Forms
         Private Sub BuildDefinitions()
             Select Case kind
                 Case MasterEntityKind.Poliklinik
-                    AddText("code", "Kode", True, 20)
+                    AddText("code", "Kode", True, 12)
                     AddText("name", "Nama Poliklinik", True, 100)
                     AddText("queue_prefix", "Prefix Antrean", True, 5)
                     AddDecimal("registration_fee", "Biaya Pendaftaran", True)
@@ -60,7 +65,7 @@ Namespace Forms
                     AddBoolean("active", "Aktif")
                 Case MasterEntityKind.Dokter
                     AddLookup("poliklinik_id", "Poliklinik", clinics, "name", True)
-                    AddText("code", "Kode Dokter", True, 30)
+                    AddText("code", "Kode Dokter", True, 20)
                     AddText("full_name", "Nama Lengkap", True, 150)
                     AddText("sip_number", "Nomor SIP", True, 80)
                     AddText("specialization", "Spesialisasi", True, 100)
@@ -93,7 +98,7 @@ Namespace Forms
                     AddDecimal("selling_price", "Harga Jual", True)
                     AddBoolean("active", "Aktif")
                 Case MasterEntityKind.TindakanMedis
-                    AddText("code", "Kode Tindakan", True, 30)
+                    AddText("code", "Kode Tindakan", True, 20)
                     AddText("name", "Nama Tindakan", True, 150)
                     AddDecimal("price", "Tarif", True)
                     AddBoolean("active", "Aktif")
@@ -143,6 +148,7 @@ Namespace Forms
                     Return box
                 Case EditorFieldType.IntegerNumber
                     Dim numeric As New NumericUpDown() With {.Minimum = 0D, .Maximum = 1000000000D, .DecimalPlaces = 0, .ThousandsSeparator = True, .Height = 34, .Font = Theme.FontBody}
+                    If definition.Key = "daily_quota" Then numeric.Maximum = 500D
                     numeric.Value = Math.Min(Math.Max(ExistingDecimal(definition.Key), numeric.Minimum), numeric.Maximum)
                     Return numeric
                 Case EditorFieldType.DecimalNumber
@@ -268,14 +274,40 @@ Namespace Forms
             Return value Is Nothing OrElse value Is DBNull.Value OrElse (TypeOf value Is String AndAlso String.IsNullOrWhiteSpace(DirectCast(value, String)))
         End Function
 
-        Private Sub btnSave_Click(sender As Object, e As EventArgs) Handles btnSave.Click
+        Private Async Sub btnSave_Click(sender As Object, e As EventArgs) Handles btnSave.Click
+            If saving Then Return
             Try
-                Dim ignored = Values
+                Dim payload = Values
+                saving = True
+                btnSave.Enabled = False
+                btnCancel.Enabled = False
+                pnlFields.Enabled = False
+                btnSave.Text = "Menyimpan..."
+                If persist IsNot Nothing Then
+                    _SavedId = Await persist(payload)
+                    If Not SavedId.HasValue OrElse SavedId.Value = Guid.Empty Then
+                        Throw New InvalidOperationException("Database belum mengonfirmasi penyimpanan data.")
+                    End If
+                End If
+                saving = False
                 DialogResult = DialogResult.OK
                 Close()
             Catch ex As Exception
-                MessageBox.Show(Me, ex.Message, "Validasi Data", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                UiFactory.ShowError(Me, ex)
+            Finally
+                saving = False
+                If Not IsDisposed Then
+                    btnSave.Text = "Simpan"
+                    btnSave.Enabled = True
+                    btnCancel.Enabled = True
+                    pnlFields.Enabled = True
+                End If
             End Try
+        End Sub
+
+        Protected Overrides Sub OnFormClosing(e As FormClosingEventArgs)
+            If saving Then e.Cancel = True
+            MyBase.OnFormClosing(e)
         End Sub
 
         Private Function ExistingText(key As String) As String

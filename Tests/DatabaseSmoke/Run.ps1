@@ -33,6 +33,8 @@ try {
         & $psql @connection -q -f $migration | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Additive workflow migration failed.' }
     }
+    & $psql @connection -f (Join-Path $PSScriptRoot 'master_data.sql')
+    if ($LASTEXITCODE -ne 0) { throw 'Master data regression failed.' }
     & $psql @connection -f (Join-Path $PSScriptRoot 'workflow.sql')
     if ($LASTEXITCODE -ne 0) { throw 'Database workflow regression failed.' }
     & $psql @connection -f (Join-Path $PSScriptRoot 'concurrency.sql')
